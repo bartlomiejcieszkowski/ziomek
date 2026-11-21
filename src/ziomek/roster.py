@@ -158,7 +158,7 @@ class Roster:
         self.words: list[str] = list(words or [])
         # Name lists from the package resources, read as one pool of names.
         self.name_lists: dict[str, list[str]] = {k: list(v) for k, v in (name_lists or {}).items()}
-        # The sets a name that is not in the pool is drawn from, in order.
+        # The sets a name that is not in the pool is drawn from, at random among what no one wears.
         self.voices: list[str] = list(voices or VOICES)
         self.skins: list[str] = list(skins or [])
         self.quiet_for = quiet_for
@@ -168,8 +168,6 @@ class Roster:
         self.usage_counts: dict[str, int] = {}
         # The voice and the face a name was drawn with stay, so a rejoin gets the same pair.
         self.assigned: dict[str, tuple[str | None, str | None]] = {}
-        # Where the round-robin stands in each set, so picks move forward instead of repeating.
-        self.cursor: dict[str, int] = {}
         # What happened during this call, kept only while it is open.
         self.events: list[dict] = []
 
@@ -317,18 +315,15 @@ class Roster:
                 return name
         return name.split(" ")[0]
 
-    def _draw(self, field: str, source: list[str], held: set[str]) -> str | None:
-        """Take the next entry of a set in order, skipping the ones held in the call."""
+    def _draw(self, source: list[str], held: set[str]) -> str | None:
+        """Take an entry of a set at random, skipping the ones held in the call."""
         if not source:
             return None
-        start = self.cursor.get(field, 0)
-        for step in range(len(source)):
-            index = (start + step) % len(source)
-            if source[index] not in held:
-                self.cursor[field] = (index + 1) % len(source)
-                return source[index]
-        # Nothing is free, so the round-robin wraps and the next entry is reused.
-        return source[start]
+        free = [entry for entry in source if entry not in held]
+        if not free:
+            # Everyone in the call already holds one, so an entry is given twice rather than nothing.
+            free = source
+        return self.rng.choice(free)
 
     def _pick_voice(self, name: str) -> str | None:
         """Take the voice stated for this name, otherwise the one remembered or drawn for it."""
@@ -339,7 +334,7 @@ class Roster:
         remembered = self.assigned.get(first)
         if remembered and remembered[0]:
             return remembered[0]
-        return self._draw("voice", self.voices, {p.voice for p in self.participants if p.voice})
+        return self._draw(self.voices, {p.voice for p in self.participants if p.voice})
 
     def _pick_skin(self, name: str) -> str | None:
         """Take the face stated for this name, otherwise the one remembered or drawn for it."""
@@ -350,7 +345,7 @@ class Roster:
         remembered = self.assigned.get(first)
         if remembered and remembered[1]:
             return remembered[1]
-        drawn = self._draw("skin", self.skins, {p.skin for p in self.participants if p.skin})
+        drawn = self._draw(self.skins, {p.skin for p in self.participants if p.skin})
         # With no face registered there is nothing to draw from, so the configured one applies.
         return drawn or self.default_skin or None
 

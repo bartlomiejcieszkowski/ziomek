@@ -1,5 +1,6 @@
 """Participant records hold the name and text, not the state machine."""
 
+import random
 import time
 from unittest.mock import patch
 
@@ -81,8 +82,8 @@ def test_the_join_entry_carries_the_voice_and_face_it_assigned():
 
     entry = roster.events[0]
     assert entry["action"] == "join"
-    assert entry["voice"] == participant.voice == "cosette"
-    assert entry["skin"] == participant.skin == "single-frame"
+    assert entry["voice"] == participant.voice
+    assert entry["skin"] == participant.skin
 
 
 def test_an_entry_for_a_join_keeps_nothing_that_was_not_drawn():
@@ -190,3 +191,23 @@ def test_nothing_is_recorded_as_read_before_a_caller_says_what_it_read():
     participant = Roster().join("John A.")
 
     assert participant.read_times == set()
+
+
+def test_a_name_is_not_always_given_the_first_voice_of_the_set():
+    """A caller could tell who joined first, because the head of the voice set was handed out in order."""
+    roster = Roster(rng=random.Random(0))
+    roster.voices = ["one", "two", "three"]
+
+    participant = roster.join("John A.")
+
+    assert participant.voice != roster.voices[0], "the head of the set was handed out as it stands"
+
+
+def test_a_name_is_not_always_wearing_the_first_face_of_the_set():
+    """A caller could see who joined first, because the head of the face set was put on in order."""
+    roster = Roster(rng=random.Random(0))
+    roster.skins = ["plain", "blue", "green"]
+
+    participant = roster.join("John A.")
+
+    assert participant.skin != roster.skins[0], "the head of the set was put on as it stands"
