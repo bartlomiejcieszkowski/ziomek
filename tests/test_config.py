@@ -372,6 +372,31 @@ def test_scaffold_config_documents_the_check_interval():
         os.unlink(path)
 
 
+def test_the_run_interval_is_a_configured_knob():
+    s = Settings()
+    assert s.state_machine_run_interval == 0.05
+
+    content = "state_machine_run_interval: 0.2\n"
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+        f.write(content)
+        path = f.name
+    try:
+        loaded = Settings.load(path)
+        assert loaded.state_machine_run_interval == 0.2
+    finally:
+        os.unlink(path)
+
+
+def test_scaffold_config_documents_the_run_interval():
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+        path = f.name
+    try:
+        content = Settings.scaffold_config(path).read_text()
+        assert "# state_machine_run_interval:" in content
+    finally:
+        os.unlink(path)
+
+
 def test_the_transcript_panel_defaults_to_open():
     assert Settings().roster_transcript_default == "open"
 

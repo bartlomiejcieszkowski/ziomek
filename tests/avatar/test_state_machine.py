@@ -238,3 +238,37 @@ def test_an_expression_held_for_a_period_is_announced_when_the_period_ends():
     assert len(announced) == 1  # nothing changed while the period still held
     sm.tick(150)
     assert len(announced) == 2  # the period running out changed what is showing
+
+
+def test_an_answer_for_what_is_showing_states_the_text_that_is_on_the_screen():
+    """A page that asks what is showing gets the text a participant is meant to read."""
+    sm = AvatarStateMachine()
+    sm.setMessage("hello", duration_ms=10000)
+
+    state = sm.getCurrentState()
+
+    assert state.message == "hello"
+
+
+def test_an_answer_for_what_is_showing_states_the_moment_the_text_leaves_the_screen():
+    """The moment is answered so a page can clear the text at the right time rather than guess."""
+    sm = AvatarStateMachine()
+    sm.setMessage("hello", duration_ms=10000)
+
+    state = sm.getCurrentState()
+
+    assert state.messageExpiry is not None
+
+
+def test_an_answer_for_what_is_showing_states_nothing_for_text_whose_time_has_passed():
+    """Text is answered only while it is on the screen, so a moment gone by answers nothing."""
+    import time
+    from unittest.mock import patch
+
+    sm = AvatarStateMachine()
+    sm.setMessage("hello", duration_ms=10000)  # long enough that nothing else has cleared it
+    later = (time.time() + 60) * 1000
+    with patch("ziomek.avatar.state_machine.time.time", return_value=later / 1000):
+        state = sm.getCurrentState()
+
+    assert state.message is None
