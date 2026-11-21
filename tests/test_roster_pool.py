@@ -140,23 +140,22 @@ def test_the_voice_for_a_combined_name_stays_on_the_pool_entry_of_its_first_part
     assert second.voice == "alice"
 
 
-def test_a_voice_is_drawn_in_order_for_a_name_that_is_not_in_the_pool():
+def test_a_voice_is_not_given_to_two_names_while_another_voice_is_free():
     roster = Roster(name_lists={"male": ["Adam", "Bob"]}, voices=["cosette", "marius"])
     first = roster.join()
     second = roster.join()
 
     assert {first.name, second.name} == {"Adam", "Bob"}
-    assert first.voice == "cosette"
-    assert second.voice == "marius"
+    assert {first.voice, second.voice} == {"cosette", "marius"}, "one voice was given to both names"
 
 
-def test_the_round_robin_wraps_when_every_entry_is_held():
+def test_a_voice_is_given_to_two_names_when_the_call_holds_every_voice():
     roster = Roster(name_lists={"male": ["Adam", "Bob", "Cyril"]}, voices=["cosette", "marius"])
     roster.join()
     roster.join()
 
-    # Nothing is free, so the pick starts again from the beginning.
-    assert roster.join().voice == "cosette"
+    # Nothing is free, so a name is given a voice another name wears rather than nothing.
+    assert roster.join().voice in roster.voices
 
 
 def test_a_rejoining_name_keeps_the_voice_it_was_given():
@@ -168,17 +167,21 @@ def test_a_rejoining_name_keeps_the_voice_it_was_given():
     assert roster.join(first.name).voice == first.voice
 
 
-def test_a_face_is_drawn_in_order_for_a_name_that_is_not_in_the_pool():
+def test_a_face_is_not_put_on_two_names_while_another_face_is_free():
     roster = Roster(name_lists={"male": ["Adam", "Bob"]}, skins=["single-frame", "melancholy"])
     first = roster.join()
     second = roster.join()
 
-    assert first.skin == "single-frame"
-    assert second.skin == "melancholy"
+    assert {first.skin, second.skin} == {"single-frame", "melancholy"}, "one face was put on both names"
+
+
+def test_a_rejoining_name_keeps_the_face_it_was_given():
+    roster = Roster(name_lists={"male": ["Adam", "Bob"]}, skins=["single-frame", "melancholy"])
+    first = roster.join()
 
     roster.release(first)
     # A face taken off a participant stays worn by the name that was given it.
-    assert roster.join(first.name).skin == "single-frame"
+    assert roster.join(first.name).skin == first.skin
 
 
 def test_the_configured_face_is_used_when_nothing_can_be_drawn():

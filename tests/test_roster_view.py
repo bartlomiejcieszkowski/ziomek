@@ -968,19 +968,30 @@ def test_a_system_written_line_keeps_its_author_in_the_file():
     assert "> John (system) — a system note" in markdown_text(built, "2026-10-31T14:20:04Z")
 
 
-def test_the_tile_payload_carries_the_default_skin_and_the_frame_for_its_expression():
-    # The default is the only skin that exists, so a join with no entry of its own is drawn with it.
+def test_the_tile_payload_carries_the_skin_drawn_and_the_frame_for_its_expression():
+    # The face a name is drawn with decides the frame carried, so the test states the set it draws from.
     from ziomek.api.roster_view import tiles
 
-    get_roster().join("John")
-    assert Settings().roster_avatar == "single-frame"
+    roster = get_roster()
+    roster.skins = ["single-frame"]  # one face in the set, so the draw can land on nothing else
+    roster.join("John")
     avatar = tiles()[0]["avatar"]
     assert avatar["skin"] == "single-frame"
     # An expression the definition does not cover is read through what it falls back to, which is row 1.
     frame = avatar["frame"]
     assert (frame["kind"], frame["row"], frame["column"]) == ("cell", 1, 0)
-    assert (frame["width"], frame["height"]) == (100, 100)  # the size the default skin declares
+    assert (frame["width"], frame["height"]) == (100, 100)  # the size the skin declares
     assert frame["fit"] == "contain"  # nothing states a setting, so the default is used
+
+
+def test_the_configured_default_is_worn_when_nothing_is_registered():
+    """Nothing is in the set to draw from, so the face named in the config is the one worn."""
+    roster = get_roster()
+    roster.skins = []
+
+    participant = roster.join("John")
+
+    assert participant.skin == roster.default_skin
 
 
 def test_a_skin_that_is_not_registered_draws_no_avatar_and_leaves_a_warning(caplog):
