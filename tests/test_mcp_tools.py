@@ -17,9 +17,11 @@ from mcp.types import CallToolRequestParams, TextContent
 from tests.avatar.morda_helpers import make_bundle, make_folder, sheet_definition
 from ziomek import debug_report
 from ziomek.avatar.skins import SkinRegistry
+from ziomek.avatar.state_machine import AvatarStateMachine
 from ziomek.mcp import set_dev_mode
 from ziomek.mcp import tools as mcp_tools_module
 from ziomek.roster import Roster
+from ziomek.scheduler import clear, register, run
 
 
 @pytest.fixture(autouse=True)
@@ -490,3 +492,22 @@ class TestAnExpressionWithoutAPeriodStays:
         description = tool.input_schema["properties"]["duration_ms"]["description"]
         assert "until something else changes" in description
         assert "permanent" not in description
+
+
+def test_reading_a_face_through_the_tools_does_not_move_a_machine():
+    """A tool that answers what a face shows is not a run, so it spends none of a period named."""
+    clear()
+    reports: list[str] = []
+    machine = AvatarStateMachine()
+    machine.on_change = lambda record, expression, cycle_index: reports.append(expression)
+    register(machine)
+    machine.setExpression("dying", duration_ms=1000)
+    reports.clear()  # the request is not the change this test is about
+
+    run(1000.0)
+    run(1000.984)  # 984 ms of the period spent by runs, so a read here would complete it
+    with patch("ziomek.server._state_machine", machine):
+        result = asyncio.run(mcp_tools_module._handle_get_expression({}))
+
+    assert result.is_error is not True
+    assert reports == [], "the read moved the machine and ended the period early"

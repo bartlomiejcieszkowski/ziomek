@@ -1,6 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from ziomek import server
+from ziomek.avatar.state_machine import AvatarStateMachine
+from ziomek.scheduler import clear, register, run
 from ziomek.server import create_app
 
 
@@ -117,3 +120,93 @@ def test_a_file_that_is_not_there_is_not_served(tmp_path):
     client = image_client(tmp_path)
     resp = client.get("/api/avatar/image?skin=cosette&file=parts/missing.png")
     assert resp.status_code == 404
+
+
+def test_reading_the_face_page_does_not_move_a_machine(client):
+    """A read is not a run, so the time a period named is spent only by runs."""
+    clear()
+    reports: list[str] = []
+    machine = AvatarStateMachine()
+    machine.on_change = lambda record, expression, cycle_index: reports.append(expression)
+    # The page answers with the machine the app holds, so the test states which machine it reads.
+    server._state_machine = machine
+    register(machine)
+    machine.setExpression("dying", duration_ms=1000)
+    reports.clear()  # the request is not the change this test is about
+
+    run(1000.0)
+    run(1000.984)  # 984 ms of the period spent by runs, so a read here would complete it
+    resp = client.get("/api/avatar/state")
+    assert resp.status_code == 200
+    assert reports == [], "the read moved the machine and ended the period early"
+
+
+def test_a_period_named_for_the_face_page_is_ended_by_the_run_that_spends_its_time(client):
+    """The change a period running out makes is announced as what is showing then, not as what ended."""
+    clear()
+    reports: list[str] = []
+    machine = AvatarStateMachine()
+    machine.on_change = lambda record, expression, cycle_index: reports.append(expression)
+    server._state_machine = machine
+    register(machine)
+    machine.setExpression("dying", duration_ms=1000)
+    reports.clear()  # the request is not the change this test is about
+
+    run(1000.0)
+    run(1000.984)  # the period still holds, so nothing has changed to announce
+    assert reports == []
+
+    run(1001.0)  # the last 16 ms of the period are spent by this run
+    assert reports == ["bored"], "a machine with nothing feeding it shows the idle expression when a period ends"
+
+
+def test_feeding_gamepad_input_does_not_end_a_period_early(client):
+    """Input states what a participant is doing; the time a period named is spent only by runs."""
+    clear()
+    reports: list[str] = []
+    machine = AvatarStateMachine()
+    machine.on_change = lambda record, expression, cycle_index: reports.append(expression)
+    server._state_machine = machine
+    register(machine)
+    machine.setExpression("dying", duration_ms=1000)
+    reports.clear()  # the request is not the change this test is about
+
+    run(1000.0)
+    run(1000.984)  # 984 ms of the period spent by runs, so a call here would complete it
+    resp = client.post("/api/avatar/input", json={"buttons": [], "axes": [0, 0, 0]})
+    assert resp.status_code == 200
+    assert reports == [], "the call moved the machine and ended the period early"
+
+
+def test_the_machine_the_face_page_wears_is_moved_by_a_run(client):
+    """The app holds one machine for the face page, and a run is what spends its time."""
+    reports: list[str] = []
+    machine = server._state_machine
+    assert machine is not None  # the app builds the machine the page wears
+    machine.on_change = lambda record, expression, cycle_index: reports.append(expression)
+    machine.setExpression("dying", duration_ms=1000)
+    reports.clear()  # what was asked for is not the change this test is about
+
+    run(1000.0)
+    run(1001.1)  # more time than the period named has gone by between these two runs
+
+    assert reports == ["bored"], "the machine the page wears was not in the run"
+
+
+def test_the_app_spends_time_for_the_machine_it_holds_while_it_runs():
+    """A period named for the face page ends while the app runs, with nothing asked of it."""
+    import time
+
+    from ziomek.config import Settings
+
+    reports: list[str] = []
+    with TestClient(create_app(Settings(no_gamepad=True))) as app_client:
+        machine = server._state_machine
+        assert machine is not None
+        machine.on_change = lambda record, expression, cycle_index: reports.append(expression)
+        machine.setExpression("dying", duration_ms=40)
+        reports.clear()  # what was asked for is not the change this test is about
+        assert app_client.get("/api/avatar/state").status_code == 200
+        time.sleep(0.3)  # the app runs on its own loop, so its runs pass by on their own
+
+    assert len(reports) == 1, "the app ran without spending time for the machine it holds"
