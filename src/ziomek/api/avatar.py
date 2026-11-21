@@ -60,7 +60,8 @@ async def get_state() -> Any:
 
     if _state_machine is None:
         return JSONResponse(status_code=503, content={"error": "State machine not initialized"})
-    state = _state_machine.tick(16)
+    # A read answers what is showing; time is given to a machine by the run, not by a page asking.
+    state = _state_machine.getCurrentState()
     return {
         "expression": state.expressionName,
         "cycleIndex": state.cycleIndex,
@@ -90,7 +91,8 @@ async def set_input(request: Request) -> Any:
         errorState=body.get("errorState", False),
     )
     _state_machine.update(inp)
-    state = _state_machine.tick(16)
+    # Input states what a participant is doing; the time it is worth is given by the run.
+    state = _state_machine.getCurrentState()
     return {"expression": state.expressionName, "cycleIndex": state.cycleIndex}
 
 

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from ziomek.messages import decide_time
 from ziomek.names import load_name_lists
+from ziomek.scheduler import forget, register
 from ziomek.tts.voices import VOICES
 
 
@@ -221,6 +222,8 @@ class Roster:
         """Release the pool entry; the usage history stays for the next pick."""
         if participant in self.participants:
             self.participants.remove(participant)
+            # The part that built the machine is the one that knows when it stops being moved.
+            forget(participant.state_machine)
             self.report_change("room")
 
     def report_change(self, kind: str, name: str | None = None, expression: str | None = None) -> None:
@@ -264,6 +267,8 @@ class Roster:
         machine = factory(participant)
         # What the machine announces is reported as its own change, then passed to the view push.
         machine.on_change = self._report_expression
+        # The machine is moved by the run, not by a read, so the part that built it puts it in the run.
+        register(machine)
         return machine
 
     def _candidates(self, key: int) -> list[tuple[str, str]]:
