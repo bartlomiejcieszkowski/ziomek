@@ -317,9 +317,14 @@ class AvatarStateMachine:
         self._expression_stated_without_a_period = None
 
     def getCurrentState(self) -> ExpressionState:
+        """Answer what is showing, without moving it or starting anything."""
+        # A text past its moment left the screen, so nothing is answered for it.
+        has_msg = self._message_expiry_timestamp and time.time() * 1000 < self._message_expiry_timestamp
         return ExpressionState(
             expressionName=self._current.name if self._current else "neutral",
             cycleIndex=self._current.cycleIndex if self._current else 0,
+            message=self._current_message if has_msg else None,
+            messageExpiry=self._message_expiry_timestamp if has_msg else None,
         )
 
     def getExpressionNames(self) -> list[str]:

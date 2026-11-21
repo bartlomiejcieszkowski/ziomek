@@ -38,6 +38,9 @@ class Settings(BaseModel):
     # The skin used for a participant when its entry names none. A name that is not
     # registered draws no face, so this reads only through the registry, never as a path.
     roster_avatar: str = "single-frame"
+    # The beat the run passes at, so a period named for a face ends without anyone asking.
+    # A machine moved once a second shows a frame late by up to a second, so this is finer.
+    state_machine_run_interval: float = 0.05
 
     @field_validator("roster_transcript_default", mode="before")
     def normalize_panel_default(cls, value):
@@ -207,6 +210,7 @@ class Settings(BaseModel):
 # roster_check_interval: 1.0  # seconds between the quiet checks on the event loop
 # roster_transcript_default: open # whether the transcript panel is open when the page loads (open | closed)
 # roster_avatar: single-frame # skin for a participant when its entry names none; an unregistered name draws no face
+# state_machine_run_interval: 0.05  # seconds between the runs that spend time on the machines held
 """
         p = Path(path).resolve()
         p.parent.mkdir(parents=True, exist_ok=True)

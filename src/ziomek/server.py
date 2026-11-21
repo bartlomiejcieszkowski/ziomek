@@ -27,6 +27,7 @@ from ziomek.dev_mode import set_dev_mode
 from ziomek.gamepad import GamepadManager, handle_gamepad_input
 from ziomek.logging import RequestIDMiddleware, get_log_buffer, setup_logging
 from ziomek.roster import build_roster, get_roster, quiet_check
+from ziomek.scheduler import keep_moving, register
 from ziomek.stt import STTEngine, STTState, stt_installed
 from ziomek.tts.engine import TTSModelWrapper
 from ziomek.tts.playback import AudioPlayer
@@ -131,6 +132,8 @@ def create_app(
             open_view_page(settings)
         # Participants are dropped when they stay quiet, so this runs on the loop.
         asyncio.create_task(quiet_check(build_roster(settings), settings.roster_check_interval))
+        # A period named for a face ends when its time is spent, so the run that spends it runs here.
+        asyncio.create_task(keep_moving(settings.state_machine_run_interval))
         yield
 
     app = FastAPI(
@@ -160,6 +163,8 @@ def create_app(
     # The state machine pushes expression changes to the view page through the
     # WebSocket route instead of being polled by it.
     _state_machine.on_change = avatar_ws.notify_change
+    # The app holds this machine, so the app puts it in the run that spends time for machines.
+    register(_state_machine)
     # The skins a page can draw come from the definitions found for this app, not from a copy of
     # the names kept in the code.
     build_registry(settings)

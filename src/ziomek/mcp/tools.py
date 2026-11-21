@@ -504,7 +504,8 @@ async def _handle_get_expression(arguments: dict | None = None) -> CallToolResul
             is_error=True,
         )
 
-    state = machine.tick(16)
+    # A read answers what is showing; only the run spends a machine's time.
+    state = machine.getCurrentState()
     return CallToolResult(
         content=[
             TextContent(
