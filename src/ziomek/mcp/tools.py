@@ -327,7 +327,13 @@ async def _handle_play(arguments: dict) -> CallToolResult:
             content=[TextContent(type="text", text=json.dumps({"error": "Voice cache not initialized"}))],
             is_error=True,
         )
-    audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+    try:
+        audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+    except ValueError as exc:
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps({"error": str(exc)}))],
+            is_error=True,
+        )
     wav_bytes = base64.b64decode(audio_b64)
 
     if _audio_player is not None:
