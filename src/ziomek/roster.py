@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from ziomek.messages import decide_time
 from ziomek.names import load_name_lists
 from ziomek.scheduler import forget, register
-from ziomek.tts.voices import VOICES
+from ziomek.tts.voices import VOICES, voice_parts
 
 
 @dataclass
@@ -27,6 +27,10 @@ class TextEntry:
 
 class DuplicateNameError(ValueError):
     """A name cannot be used twice inside one call."""
+
+
+class UnknownVoiceError(ValueError):
+    """A voice name asks for something this app cannot speak."""
 
 
 class Participant:
@@ -132,7 +136,7 @@ class Roster:
 
     def __init__(
         self,
-        pool: list[tuple[str, str]] | None = None,
+        pool: list[tuple[str, str, str]] | None = None,
         words: list[str] | None = None,
         quiet_for: int = 3000,
         rng: random.Random | None = None,
@@ -184,6 +188,13 @@ class Roster:
         first = self._key(participant.name)
         if voice is None:
             participant.voice = self._pick_voice(participant.name)
+        # A voice is worn for the whole call, so a name that states an engine this app does not
+        # answer stops here, before a tile shows a voice that could never speak.
+        if participant.voice:
+            try:
+                voice_parts(participant.voice)
+            except ValueError as exc:
+                raise UnknownVoiceError(str(exc)) from exc
         # What was given for a face is taken before anything is drawn for the name.
         if skin is None:
             participant.skin = self._pick_skin(participant.name)
