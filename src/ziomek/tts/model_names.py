@@ -5,6 +5,20 @@
 ENGINE = "pocket_tts"
 
 
+def name_without_engine(value: str) -> str:
+    """Answer the name an engine knows for a model written as `engine/model`.
+
+    The word before the slash states which engine is asked, so one list can hold models of more
+    than one engine. Only this engine is answered here, so any other word names no model.
+    """
+    engine, _, rest = value.partition("/")
+    if not rest:
+        return value
+    if engine != ENGINE:
+        raise ValueError(f"{engine} names an engine this app does not answer, so {value} names no model")
+    return rest
+
+
 def model_choices() -> list[tuple[str, str]]:
     """Answer each model as (engine, model), in the order the engine's folder holds them.
 

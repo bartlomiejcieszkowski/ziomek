@@ -40,6 +40,22 @@ def test_a_run_told_two_models_at_once_is_not_started(capsys):
     assert "--tts-model" in printed and "--model-path" in printed, "the refusal did not name both flags it is about"
 
 
+def test_a_model_told_for_an_engine_this_app_does_not_answer_is_refused(capsys):
+    """A word naming another engine stops the command, so nothing starts to guess which engine was meant."""
+    from unittest.mock import patch
+
+    with (
+        patch("sys.argv", ["ziomek", "--tts-model", "elevenlabs/english"]),
+        patch("ziomek.cli.stt_installed", return_value=True),
+        patch("ziomek.cli.run_server") as called,
+    ):
+        with pytest.raises(SystemExit):
+            main()
+        printed = capsys.readouterr().err
+    called.assert_not_called()
+    assert "elevenlabs" in printed, "the refusal did not name the engine it is about"
+
+
 def test_the_models_that_can_be_chosen_are_printed_instead_of_starting_a_run(capsys):
     """Asking what could be chosen answers with the names and starts nothing."""
     run_with(["--list-tts-models"])

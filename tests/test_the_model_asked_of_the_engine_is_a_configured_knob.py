@@ -42,6 +42,20 @@ def test_a_model_named_on_the_command_line_outweighs_the_one_in_the_file(tmp_pat
     assert composed.tts_model == "english_2m_2026-10", "the written model outweighed the stated one"
 
 
+def test_a_model_written_with_its_engine_is_read_as_the_name_the_engine_knows():
+    """A line copied from what the command prints can be written down as it was printed."""
+    assert Settings(tts_model="pocket_tts/english_2m_2026-10").tts_model == "english_2m_2026-10", (
+        "the printed form was not read as the model name the engine knows"
+    )
+
+
+def test_a_model_written_for_an_engine_this_app_does_not_answer_is_refused():
+    """A word that names no engine here is refused, so a run does not guess which engine was meant."""
+    with pytest.raises(ValidationError) as raised:
+        Settings(tts_model="elevenlabs/english")
+    assert "elevenlabs" in str(raised.value), "the refusal did not name the engine it is about"
+
+
 def test_a_run_is_not_asked_to_load_two_models_at_once():
     """A name and a file cannot both be asked of the engine, and the problem names both."""
     with pytest.raises(ValidationError) as raised:
