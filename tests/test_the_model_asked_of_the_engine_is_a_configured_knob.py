@@ -1,0 +1,50 @@
+"""The model a run should ask its engine for is a value that can be configured."""
+
+import os
+import tempfile
+from unittest.mock import patch
+
+import pytest
+from pydantic import ValidationError
+
+from ziomek.config import Settings
+
+
+def test_the_model_asked_of_the_engine_is_a_configured_knob():
+    """Nothing stated means the engine chooses; a stated word is kept as it was given."""
+    assert Settings().tts_model is None, "a model was chosen before anyone asked"
+
+    content = "tts_model: english_2m_2026-10\n"
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+        f.write(content)
+        path = f.name
+    try:
+        assert Settings.load(path).tts_model == "english_2m_2026-10", "the written model was not read back"
+    finally:
+        os.unlink(path)
+
+
+def test_scaffold_config_documents_the_model_that_can_be_chosen():
+    """The generated config states the knob, so a reader learns it exists."""
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+        path = f.name
+    try:
+        content = Settings.scaffold_config(path).read_text(encoding="utf-8")
+        assert "# tts_model:" in content, "the generated config does not mention the model"
+    finally:
+        os.unlink(path)
+
+
+def test_a_model_named_on_the_command_line_outweighs_the_one_in_the_file(tmp_path):
+    """The thing a run is told as it starts decides over what was written down."""
+    with patch("ziomek.config.Settings.load", return_value=Settings(tts_model="english")):
+        composed = Settings.compose(tts_model="english_2m_2026-10")
+    assert composed.tts_model == "english_2m_2026-10", "the written model outweighed the stated one"
+
+
+def test_a_run_is_not_asked_to_load_two_models_at_once():
+    """A name and a file cannot both be asked of the engine, and the problem names both."""
+    with pytest.raises(ValidationError) as raised:
+        Settings(tts_model="english", model_path="C:/models/my_english.yaml")
+    problem = str(raised.value)
+    assert "tts_model" in problem and "model_path" in problem, "the problem did not name both parts it is about"
