@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, field_validator, model_validator
 
+from ziomek.tts.model_names import name_without_engine
+
 
 class Settings(BaseModel):
     """Application settings with optional config file loading."""
@@ -47,6 +49,11 @@ class Settings(BaseModel):
     # The beat the run passes at, so a period named for a face ends without anyone asking.
     # A machine moved once a second shows a frame late by up to a second, so this is finer.
     state_machine_run_interval: float = 0.05
+
+    @field_validator("tts_model", mode="before")
+    def model_as_the_engine_knows_it(cls, value):
+        """A model written as `engine/model` reads as the name the engine knows; another engine is refused."""
+        return value if value is None else name_without_engine(value)
 
     @model_validator(mode="after")
     def one_model_answered(self):

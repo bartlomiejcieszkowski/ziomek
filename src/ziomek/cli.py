@@ -13,6 +13,7 @@ from importlib.metadata import version as get_version
 
 from ziomek.server import run_server
 from ziomek.stt import stt_installed
+from ziomek.tts.model_names import name_without_engine
 
 
 def serve_cmd(args):
@@ -419,6 +420,14 @@ def main():
     # would have to guess which was meant.
     if args.tts_model and args.model_path:
         parser.error("--tts-model names a model and --model-path names a file; state one, not both")
+
+    # A word before a slash states which engine is asked, so a line copied from
+    # `--list-tts-models` is taken as it was printed, and a word naming another engine stops here.
+    if args.tts_model:
+        try:
+            args.tts_model = name_without_engine(args.tts_model)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     if args.list_tts_models:
         list_tts_models_cmd(args)
