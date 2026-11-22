@@ -46,7 +46,10 @@ async def tts_generate(request: Request) -> dict:
     from ziomek.server import _settings, _tts_model, _voice_cache
 
     if _tts_model is None or not _tts_model.ready:
-        _tts_model.load(_settings.model_path if _settings else None)  # type: ignore[arg-type]
+        _tts_model.load(  # type: ignore[arg-type]
+            tts_model=_settings.tts_model if _settings else None,
+            model_path=_settings.model_path if _settings else None,
+        )
     if _tts_model is None or not _tts_model.ready:
         return JSONResponse(status_code=503, content={"error": "TTS model not loaded"})
     body = await request.json()
@@ -75,7 +78,10 @@ async def tts_speak(request: Request) -> dict:
     from ziomek.server import _audio_player, _settings, _tts_model, _voice_cache
 
     if _tts_model is None or not _tts_model.ready:
-        _tts_model.load(_settings.model_path if _settings else None)  # type: ignore[arg-type]
+        _tts_model.load(  # type: ignore[arg-type]
+            tts_model=_settings.tts_model if _settings else None,
+            model_path=_settings.model_path if _settings else None,
+        )
     if _tts_model is None or not _tts_model.ready:
         return JSONResponse(status_code=503, content={"error": "TTS not ready"})
     body = await request.json()

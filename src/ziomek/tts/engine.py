@@ -20,11 +20,14 @@ class TTSModelWrapper:
         """Expose the underlying TTS model instance."""
         return self._tts_model
 
-    def load(self, model_path: str | None = None) -> None:
-        """Load the Pocket TTS model."""
+    def load(self, tts_model: str | None = None, model_path: str | None = None) -> None:
+        """Load the Pocket TTS model, asked for either by name or by a config file."""
         from pocket_tts import TTSModel  # type: ignore[import-untyped]
 
-        if model_path:
+        if tts_model:
+            logger.info("Loading Pocket TTS model named: %s", tts_model)
+            self._tts_model = TTSModel.load_model(language=tts_model)
+        elif model_path:
             logger.info("Loading Pocket TTS model from: %s", model_path)
             self._tts_model = TTSModel.load_model(config=model_path)
         else:
@@ -37,12 +40,12 @@ class TTSModelWrapper:
             type(self._tts_model).__name__,
         )
 
-    def ensure_loaded(self) -> bool:
-        """Ensure model is loaded, return False if it fails."""
+    def ensure_loaded(self, tts_model: str | None = None, model_path: str | None = None) -> bool:
+        """Ensure the model asked for is loaded, return False if it fails."""
         if self._tts_model is not None:
             return True
         try:
-            self.load()
+            self.load(tts_model=tts_model, model_path=model_path)
             return True
         except Exception:
             logger = logging.getLogger(__name__)

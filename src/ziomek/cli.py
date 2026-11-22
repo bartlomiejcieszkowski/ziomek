@@ -19,6 +19,7 @@ def serve_cmd(args):
     run_server(
         port=args.port,
         model_path=args.model_path,
+        tts_model=args.tts_model,
         voice=args.voice,
         cache_dir=args.cache_dir,
         audio_backend=args.audio_backend,
@@ -38,6 +39,18 @@ def serve_cmd(args):
         mcp_port=args.mcp_port,
         mcp_config_exposed=args.mcp_config,
     )
+
+
+def list_tts_models_cmd(args):
+    """Print each model the engines here would accept, stated as engine/model."""
+    from ziomek.tts.model_names import model_choices
+
+    choices = model_choices()
+    if not choices:
+        print("no TTS engine answers any model")
+        return
+    for engine, name in choices:
+        print(f"{engine}/{name}")
 
 
 def scaffold_cmd(args):
@@ -77,6 +90,7 @@ def benchmark_run_cmd(args):
         accuracy_main(
             voices=args.voices,
             models=args.models,
+            tts_model=args.tts_model,
             categories=args.categories,
             iterations=args.iterations,
             output=args.output,
@@ -129,6 +143,17 @@ def main():
     # Server args
     parser.add_argument("--port", type=int, default=None, help="Port (default: 5004)")
     parser.add_argument("--model-path", type=str, default=None, help="Path to TTS model")
+    parser.add_argument(
+        "--tts-model",
+        type=str,
+        default=None,
+        help="Model the TTS engine is asked for by name (state this or --model-path, not both)",
+    )
+    parser.add_argument(
+        "--list-tts-models",
+        action="store_true",
+        help="Print the models the TTS engine answers and exit",
+    )
     parser.add_argument("--voice", type=str, default="default", help="Voice to use (default: default)")
     parser.add_argument("--cache-dir", type=str, default=None, help="Cache directory for TTS")
     parser.add_argument(
@@ -312,6 +337,12 @@ def main():
         default="INFO",
         help="Log level",
     )
+    tts_parser.add_argument(
+        "--tts-model",
+        type=str,
+        default=None,
+        help="TTS model to measure, asked of the engine by name (ziomek --list-tts-models)",
+    )
     tts_parser.set_defaults(func=benchmark_run_cmd)
 
     # STT quality benchmark
@@ -384,7 +415,14 @@ def main():
             file=sys.stderr,
         )
 
-    if args.scaffold_config:
+    # A model named and a file named are two answers to one question, so nothing starts that
+    # would have to guess which was meant.
+    if args.tts_model and args.model_path:
+        parser.error("--tts-model names a model and --model-path names a file; state one, not both")
+
+    if args.list_tts_models:
+        list_tts_models_cmd(args)
+    elif args.scaffold_config:
         scaffold_cmd(args)
     elif args.benchmark_command == "benchmark":
         benchmark_cmd(args)

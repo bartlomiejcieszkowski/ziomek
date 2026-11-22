@@ -307,7 +307,10 @@ async def _handle_play(arguments: dict) -> CallToolResult:
 
     if _tts_model is None or not _tts_model.ready:
         if _tts_model is not None:
-            _tts_model.load(_settings.model_path if _settings else None)
+            _tts_model.load(
+                tts_model=_settings.tts_model if _settings else None,
+                model_path=_settings.model_path if _settings else None,
+            )
     if _tts_model is None or not _tts_model.ready:
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps({"error": "TTS model not loaded"}))],

@@ -3,14 +3,20 @@
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 
 class Settings(BaseModel):
     """Application settings with optional config file loading."""
 
     port: int = 5004
+    # The engine's model file, stated as a path. A model can be asked for by name instead, in
+    # tts_model; one run states one of the two, never both.
     model_path: str | None = None
+    # The model the engine is asked for by name, e.g. a smaller English one. `ziomek
+    # --list-tts-models` prints the names the engine answers; leaving this unset lets the engine
+    # choose, as it did before any name existed here.
+    tts_model: str | None = None
     voice: str = "default"
     cache_dir: str | None = None
     audio_backend: str = "sounddevice"
@@ -41,6 +47,13 @@ class Settings(BaseModel):
     # The beat the run passes at, so a period named for a face ends without anyone asking.
     # A machine moved once a second shows a frame late by up to a second, so this is finer.
     state_machine_run_interval: float = 0.05
+
+    @model_validator(mode="after")
+    def one_model_answered(self):
+        """A model named and a file named are two answers to the same question."""
+        if self.tts_model and self.model_path:
+            raise ValueError("tts_model names a model and model_path names a file; state one, not both")
+        return self
 
     @field_validator("roster_transcript_default", mode="before")
     def normalize_panel_default(cls, value):
@@ -112,6 +125,7 @@ class Settings(BaseModel):
         *,
         port: int | None = None,
         model_path: str | None = None,
+        tts_model: str | None = None,
         voice: str | None = None,
         cache_dir: str | None = None,
         host: str | None = None,
@@ -148,6 +162,7 @@ class Settings(BaseModel):
             host=cli_host_val,
             port=port if port is not None else file_settings.port,
             model_path=model_path or file_settings.model_path,
+            tts_model=tts_model or file_settings.tts_model,
             voice=voice or file_settings.voice,
             cache_dir=cache_dir or file_settings.cache_dir,
             no_browser=no_browser_val,
@@ -172,6 +187,9 @@ class Settings(BaseModel):
 # Server settings
 # port: 5004
 # model_path:
+# The model the engine is asked for by name (a smaller English one, for instance).
+# `ziomek --list-tts-models` prints the names an engine answers.
+# tts_model:
 # voice: default
 # cache_dir:
 # host: localhost
