@@ -14,6 +14,9 @@ class TTSModelWrapper:
     def __init__(self):
         self._tts_model = None  # type: Optional["TTSModel"]  # type: ignore[name-defined]
         self.sample_rate: int = 24000
+        # What this run asked the engine for, as a name. A model read from a file is named by that
+        # file, and nothing stated leaves the choice to the engine, which answers as None.
+        self.loaded_model_name: str | None = None
 
     @property
     def model(self):
@@ -33,6 +36,10 @@ class TTSModelWrapper:
         else:
             logger.info("Loading default Pocket TTS model")
             self._tts_model = TTSModel.load_model()
+
+        from pathlib import Path
+
+        self.loaded_model_name = tts_model or (Path(model_path).stem if model_path else None)
 
         logger.info(
             "Pocket TTS loaded: sample_rate=%d model=%s",
