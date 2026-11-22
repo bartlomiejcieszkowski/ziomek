@@ -54,6 +54,15 @@ def list_tts_models_cmd(args):
         print(f"{engine}/{name}")
 
 
+def list_voices_cmd(args):
+    """Print each voice a participant can be given, stated as voice@engine."""
+    from ziomek.tts.model_names import ENGINE
+    from ziomek.tts.voices import VOICES
+
+    for voice in VOICES:
+        print(f"{voice}@{ENGINE}")
+
+
 def scaffold_cmd(args):
     from ziomek.config import Settings
 
@@ -154,6 +163,13 @@ def main():
         "--list-tts-models",
         action="store_true",
         help="Print the models the TTS engine answers and exit",
+    )
+    parser.add_argument(
+        "--list-tts-voices",
+        "--list-voices",
+        dest="list_tts_voices",
+        action="store_true",
+        help="Print the voices a participant can be given, stated as voice@engine, and exit",
     )
     parser.add_argument("--voice", type=str, default="default", help="Voice to use (default: default)")
     parser.add_argument("--cache-dir", type=str, default=None, help="Cache directory for TTS")
@@ -431,6 +447,8 @@ def main():
 
     if args.list_tts_models:
         list_tts_models_cmd(args)
+    elif args.list_tts_voices:
+        list_voices_cmd(args)
     elif args.scaffold_config:
         scaffold_cmd(args)
     elif args.benchmark_command == "benchmark":
