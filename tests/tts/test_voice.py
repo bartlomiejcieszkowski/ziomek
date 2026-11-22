@@ -9,6 +9,7 @@ def test_voice_cache_caches_states():
     model = MagicMock(spec=TTSModelWrapper)
     model.sample_rate = 24000
     model.ready = True
+    model.loaded_model_name = None
     mock_model_instance = MagicMock()
     mock_model_instance.get_state_for_audio_prompt.return_value = {"voice": "test"}
     model.model = mock_model_instance
@@ -26,6 +27,7 @@ def test_voice_cache_returns_different_states():
     model = MagicMock(spec=TTSModelWrapper)
     model.sample_rate = 24000
     model.ready = True
+    model.loaded_model_name = None
     mock_model_instance = MagicMock()
     mock_model_instance.get_state_for_audio_prompt.return_value = {"voice": "test"}
     model.model = mock_model_instance
@@ -40,6 +42,7 @@ def test_default_voice_maps_to_cosette():
     model = MagicMock(spec=TTSModelWrapper)
     model.sample_rate = 24000
     model.ready = True
+    model.loaded_model_name = None
     mock_model_instance = MagicMock()
     mock_model_instance.get_state_for_audio_prompt.return_value = {"voice": "cosette"}
     model.model = mock_model_instance
