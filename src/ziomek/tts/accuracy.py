@@ -257,6 +257,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     store: bool = False,
     store_dir: str = "benchmarks",
     log_level: str = "INFO",
+    tts_model: str | None = None,
 ) -> list[dict[str, Any]]:
     import sys
 
@@ -268,6 +269,12 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
             nargs="+",
             default=["cosette", "default"],
             help="Voices to test",
+        )
+        parser.add_argument(
+            "--tts-model",
+            type=str,
+            default=None,
+            help="TTS model to measure, asked of the engine by name (ziomek --list-tts-models)",
         )
         parser.add_argument(
             "--models",
@@ -326,6 +333,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         store = args.store
         store_dir = args.store_dir
         log_level = args.log_level
+        tts_model = args.tts_model
     else:
         # Use defaults for any None values
         if voices is None:
@@ -347,6 +355,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     filtered_texts = [(n, t) for n, t in SAMPLE_TEXTS if n in cat_names]
 
     print(f"Voices: {', '.join(voices)}")
+    print(f"TTS model: {tts_model if tts_model else 'the engine default'}")
     print(f"STT models: {', '.join(models)}")
     print(f"Categories: {', '.join(categories)}")
     print(f"Iterations: {iterations}")
@@ -359,7 +368,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     model = TTSModelWrapper()
     voice_cache = VoiceStateCache(model)
 
-    if not model.ensure_loaded():
+    if not model.ensure_loaded(tts_model=tts_model):
         logger.error("Failed to load TTS model — aborting benchmark")
         return []
 

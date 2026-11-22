@@ -247,6 +247,7 @@ def create_app(
 def run_server(
     port: int | None = None,
     model_path: str | None = None,
+    tts_model: str | None = None,
     voice: str = "default",
     cache_dir: str | None = None,
     audio_backend: str | None = None,
@@ -274,6 +275,7 @@ def run_server(
     Args:
         port: Server port (default: 5004).
         model_path: Path to TTS model file.
+        tts_model: Model the TTS engine is asked for by name (see --list-tts-models).
         voice: Voice identifier (default: "default").
         cache_dir: Directory for TTS cache.
         audio_backend: Audio playback backend.
@@ -303,6 +305,7 @@ def run_server(
         cli_host=host,
         port=port,
         model_path=model_path,
+        tts_model=tts_model,
         voice=voice,
         cache_dir=cache_dir,
         no_browser=no_browser,
@@ -359,6 +362,15 @@ def run_server(
 
             mcp_thread = threading.Thread(target=_start_mcp_http, daemon=True)
             mcp_thread.start()
+
+    # A say is not the first thing to wait for a model: it is asked for here, while nothing can
+    # yet be answered, so a request that arrives is met by a voice that can already speak. A
+    # voice that cannot be loaded is stated as a problem and leaves everything else answering.
+    if _tts_model is not None:
+        try:
+            _tts_model.load(tts_model=settings.tts_model, model_path=settings.model_path)
+        except Exception as exc:
+            _logger.warning("TTS model could not be loaded, so nothing will be spoken: %s", exc)
 
     # The app runs on its own port whatever the tools are reached through.
     uvicorn.run(app, host=settings.host, port=effective_port)
