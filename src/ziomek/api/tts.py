@@ -13,6 +13,11 @@ from ziomek.tts.voices import DEFAULT_VOICE, VOICES
 router = APIRouter(prefix="/api/tts", tags=["TTS"])
 
 
+def _cannot_speak(exc: ValueError) -> JSONResponse:
+    """A voice that asks for something this app cannot speak, answered with the reason it was read."""
+    return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
 @router.get(
     "/status",
     summary="Get TTS status",
@@ -57,7 +62,10 @@ async def tts_generate(request: Request) -> dict:
     voice = body.get("voice", "default")
     from ziomek.tts.generate import generate_wav
 
-    audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+    try:
+        audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+    except ValueError as exc:
+        return _cannot_speak(exc)
     return {
         "audio_b64": audio_b64,
         "duration": duration,
@@ -89,7 +97,10 @@ async def tts_speak(request: Request) -> dict:
     voice = body.get("voice", "default")
     from ziomek.tts.generate import generate_wav
 
-    audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+    try:
+        audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+    except ValueError as exc:
+        return _cannot_speak(exc)
     import base64
 
     wav_bytes = base64.b64decode(audio_b64)
