@@ -71,6 +71,7 @@ class TestAccuracyMock:
         """Create a mock TTS model that generates silence."""
         mock = MagicMock(spec=PocketTTSInstance)
         mock.ready = True
+        mock.key = "pocket_tts/tiny"
         mock.sample_rate = 22050
         # Generate 0.1s of silence (2205 samples)
         mock.speak.return_value = np.zeros(2205, dtype=np.float32)

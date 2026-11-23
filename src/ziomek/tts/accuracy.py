@@ -24,8 +24,8 @@ import numpy as np  # type: ignore[import-untyped]
 import scipy.io.wavfile as wavfile  # type: ignore[import-untyped]
 import torch  # type: ignore[import-untyped]
 
-from ziomek.tts.engines.pocket_tts import PocketTTSInstance
-from ziomek.tts.voice import VoiceStateCache
+from ziomek.tts.engines import SpeechInstance
+from ziomek.tts.speech import build_speech
 
 logger = logging.getLogger(__name__)
 
@@ -128,9 +128,28 @@ def word_error_rate(s1: str, s2: str) -> float:
     return edit_distance / len(words1)
 
 
+def _spoken_nothing(instance: SpeechInstance, voice: str) -> dict[str, Any]:
+    """A line saying this model spoke nothing, so a model that could not come up still shows in the report."""
+    return {
+        "voice": voice,
+        "tts_model": instance.key,
+        "spoke": False,
+        "wav": "",
+        "stt_model": "",
+        "category": "",
+        "text": "",
+        "transcribed": "",
+        "iteration": 0,
+        "duration_s": 0.0,
+        "gen_time_ms": 0.0,
+        "levenshtein": 0.0,
+        "wer": 0.0,
+    }
+
+
 def _run_accuracy(
-    model: PocketTTSInstance,
-    voice_cache: VoiceStateCache,
+    instance: SpeechInstance,
+    voice_cache,
     stt_engine,
     voice: str,
     stt_model: str,
@@ -145,13 +164,13 @@ def _run_accuracy(
         for i in range(iterations):
             voice_state = voice_cache.load_voice(voice)
 
-            if not model.ready:
-                logger.warning("Model not ready, skipping")
+            if not instance.ready:
+                logger.warning("Model %s is not ready, skipping", instance.key)
                 continue
 
             # Generate WAV
             start = time.perf_counter()
-            audio_tensor = model.speak(voice_state, text)
+            audio_tensor = instance.speak(voice_state, text)
             gen_time_ms = (time.perf_counter() - start) * 1000
 
             if isinstance(audio_tensor, torch.Tensor):
@@ -159,13 +178,16 @@ def _run_accuracy(
             else:
                 audio_np = np.array(audio_tensor)
 
-            sample_rate = model.sample_rate
+            sample_rate = instance.sample_rate
             duration = len(audio_np) / sample_rate if hasattr(audio_np, "__len__") else 0
 
             # Save WAV
             wav_path = None
             if output_dir:
-                wav_path = Path(output_dir) / f"pocket_tts_{voice}_{cat_name}_{stt_model}_{i + 1:02d}.wav"
+                # The model is part of the name, because two models speaking the same words into one
+                # directory would otherwise write over each other's audio.
+                stem = instance.key.replace("/", "_")
+                wav_path = Path(output_dir) / f"{stem}_{voice}_{cat_name}_{stt_model}_{i + 1:02d}.wav"
                 wavfile.write(wav_path, sample_rate, audio_np)
 
             # Transcribe back
@@ -185,6 +207,9 @@ def _run_accuracy(
             results.append(
                 {
                     "voice": voice,
+                    "tts_model": instance.key,
+                    "spoke": True,
+                    "wav": str(wav_path) if wav_path else "",
                     "stt_model": stt_model,
                     "category": cat_name,
                     "text": text,
@@ -370,13 +395,11 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         print(f"WAV output directory: {output_dir}")
     print()
 
-    # Initialize model and STT engine
-    model = PocketTTSInstance()
-    voice_cache = VoiceStateCache(model)
-
-    if not model.ensure_loaded(model=named_speech_models[0] if named_speech_models else None):
-        logger.error("Failed to load TTS model — aborting benchmark")
-        return []
+    # The models this benchmark was asked for, brought up here rather than by a running app, since a
+    # person runs this tool directly and it may name several at once on purpose.
+    speech, _ = build_speech(models=named_speech_models, allow_several=True)
+    for problem in speech.bring_up():
+        logger.warning("A model named for the benchmark could not be spoken with: %s", problem)
 
     try:
         from ziomek.stt import STTEngine
@@ -389,41 +412,54 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
 
     all_results: list[dict[str, Any]] = []
 
-    for voice in voices:
-        for stt_model in stt_models:
-            if stt_engine:
-                stt_engine.reconfigure("faster_whisper", stt_model)
+    for instance in speech.instances:
+        voice_cache = speech.cache_of(instance)
+        for voice in voices:
+            if not instance.ready:
+                # A model which cannot speak is stated as such rather than dropped, so a run which named
+                # five models and spoke with three says which two failed.
+                all_results.append(_spoken_nothing(instance, voice))
+                print(f"Nothing measured through {instance.key}: {instance.state}")
+                continue
+            for stt_model in stt_models:
+                if stt_engine:
+                    stt_engine.reconfigure("faster_whisper", stt_model)
 
-            print(f"Testing voice={voice} model={stt_model}")
-            try:
-                results = _run_accuracy(
-                    model,
-                    voice_cache,
-                    stt_engine,
-                    voice,
-                    stt_model,
-                    filtered_texts,
-                    iterations,
-                    output_dir,
-                )
-                all_results.extend(results)
-            except Exception as e:
-                logger.warning(
-                    "voice=%s model=%s failed: %s",
-                    voice,
-                    stt_model,
-                    e,
-                )
+                print(f"Testing tts_model={instance.key} voice={voice} stt_model={stt_model}")
+                try:
+                    results = _run_accuracy(
+                        instance,
+                        voice_cache,
+                        stt_engine,
+                        voice,
+                        stt_model,
+                        filtered_texts,
+                        iterations,
+                        output_dir,
+                    )
+                    all_results.extend(results)
+                except Exception as e:
+                    logger.warning(
+                        "tts_model=%s voice=%s model=%s failed: %s",
+                        instance.key,
+                        voice,
+                        stt_model,
+                        e,
+                    )
 
     if stt_engine:
         stt_engine.shutdown()
 
-    _print_summary(all_results)
+    # A model which spoke nothing has nothing to average over, so it is not counted in the summary.
+    _print_summary([row for row in all_results if row["spoke"]])
 
     # Write CSV
     csv_path = output or "tts_accuracy.csv"
     fieldnames = [
         "voice",
+        "tts_model",
+        "spoke",
+        "wav",
         "stt_model",
         "category",
         "text",
@@ -444,9 +480,10 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     if store:
         from ziomek.benchmark.store import create_run, save_run
 
-        # Collect unique STT models and voices from results
-        answered_stt_models = sorted({r["stt_model"] for r in all_results})
-        tts_voices = sorted({r["voice"] for r in all_results})
+        # Collect unique STT models and voices from the rows which were spoken
+        spoke_rows = [r for r in all_results if r["spoke"]]
+        answered_stt_models = sorted({r["stt_model"] for r in spoke_rows})
+        tts_voices = sorted({r["voice"] for r in spoke_rows})
 
         run = create_run(
             results=[
@@ -456,7 +493,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
                     "levenshtein": r["levenshtein"],
                     "wer": r["wer"],
                 }
-                for r in all_results
+                for r in spoke_rows
             ],
             stt_models=answered_stt_models,
             tts_voices=tts_voices,
