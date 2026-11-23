@@ -121,7 +121,8 @@ async def set_expression(request: Request) -> Any:
 )
 async def speak(request: Request) -> Any:
     """Generate speech and optionally set an expression."""
-    from ziomek.server import _audio_player, _state_machine, _tts_model, _voice_cache
+    from ziomek.api.tts import cannot_speak
+    from ziomek.server import _audio_player, _speech, _state_machine
     from ziomek.tts.generate import generate_wav
 
     body = await request.json()
@@ -129,15 +130,19 @@ async def speak(request: Request) -> Any:
     voice = body.get("voice", "default")
     expression = body.get("expression")
 
-    if _tts_model is None or not _tts_model.ready:
+    if _speech is None or not _speech.ready:
         return JSONResponse(status_code=503, content={"error": "TTS not ready"})
     if _state_machine is None:
         return JSONResponse(status_code=503, content={"error": "State machine not initialized"})
-    if _voice_cache is None:
-        return JSONResponse(status_code=503, content={"error": "Voice cache not initialized"})
     if expression:
         _state_machine.setExpression(expression)
-    audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+    try:
+        # A participant's voice is worn for the whole call, so the model that speaks it is chosen here
+        # and never guessed at later.
+        model, voice_name = _speech.find(voice)
+        audio_b64, duration, sample_rate = generate_wav(model, _speech.cache_of(model), text, voice_name)
+    except ValueError as exc:
+        return cannot_speak(exc)
     import base64
 
     wav_bytes = base64.b64decode(audio_b64)

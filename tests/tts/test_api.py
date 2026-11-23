@@ -31,6 +31,74 @@ def test_list_voices(client):
     assert data["default"] == "cosette"
 
 
+def an_answer_for_one_model(engine="pocket_tts", model=None, state="ready", detail="", sample_rate=24000):
+    """One model a run holds, as the status route should see it."""
+
+    class Held:
+        def __init__(self):
+            self.engine = engine
+            self.model_name = model
+            self.key = engine if model is None else f"{engine}/{model}"
+            self.state = state
+            self.detail = detail
+            self.sample_rate = sample_rate
+
+        @property
+        def ready(self):
+            return self.state == "ready"
+
+    return Held()
+
+
+def test_the_status_answer_states_every_model_the_run_holds(client, monkeypatch):
+    """A run that holds several models says so per model, rather than answering once for all of them."""
+    from ziomek.tts.speech import Speech
+
+    held = [
+        an_answer_for_one_model(model="english_2m_refl_2026-10"),
+        an_answer_for_one_model(model="english_18m_2026-10"),
+    ]
+    monkeypatch.setattr("ziomek.server._speech", Speech(held))
+
+    data = client.get("/api/tts/status").json()
+
+    assert data["ready"] is True
+    assert [(entry["engine"], entry["model"], entry["state"]) for entry in data["instances"]] == [
+        ("pocket_tts", "english_2m_refl_2026-10", "ready"),
+        ("pocket_tts", "english_18m_2026-10", "ready"),
+    ]
+    assert all(entry["ready"] is True for entry in data["instances"])
+    assert data["instances"][0]["languages"] == ["english"]
+    assert data["instances"][0]["sample_rate"] == 24000
+    assert data["instances"][0]["detail"] == ""
+
+
+def test_a_model_still_coming_up_says_it_is_loading_rather_than_absent(client, monkeypatch):
+    """A model that will be there in a moment is not reported as one that cannot be had."""
+    from ziomek.tts.speech import Speech
+
+    monkeypatch.setattr("ziomek.server._speech", Speech([an_answer_for_one_model(state="loading")]))
+
+    entry = client.get("/api/tts/status").json()["instances"][0]
+
+    assert entry["state"] == "loading"
+    assert entry["ready"] is False
+
+
+def test_an_engine_that_is_not_installed_says_that_rather_than_merely_being_absent(client, monkeypatch):
+    """The word and the reason a model cannot be had are what a page shows and a tool reads back."""
+    from ziomek.tts.speech import Speech, UnloadedInstance
+
+    not_here = UnloadedInstance("kokoro", None, "not_installed", "kokoro is not installed here")
+    monkeypatch.setattr("ziomek.server._speech", Speech([not_here]))
+
+    data = client.get("/api/tts/status").json()
+
+    assert data["ready"] is False
+    assert data["instances"][0]["state"] == "not_installed"
+    assert "kokoro" in data["instances"][0]["detail"]
+
+
 def test_generate_loads_model_and_returns_200(client):
     """Verify /api/tts/generate loads model lazily and returns audio."""
     resp = client.post("/api/tts/generate", json={"text": "test"})

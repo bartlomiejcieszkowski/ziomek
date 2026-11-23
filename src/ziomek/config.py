@@ -3,9 +3,17 @@
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ziomek.tts.engines import model_name_known_here
+
+
+def _named_models(named: "str | list[str] | None") -> list[str]:
+    """The models a run was told, read out of whatever shape the command line or the file gave them."""
+    if named is None:
+        return []
+    parts = named.split(",") if isinstance(named, str) else list(named)
+    return [part.strip() for part in parts if part.strip()]
 
 
 class Settings(BaseModel):
@@ -15,10 +23,11 @@ class Settings(BaseModel):
     # The engine's model file, stated as a path. A model can be asked for by name instead, in
     # tts_model; one run states one of the two, never both.
     model_path: str | None = None
-    # The model the engine is asked for by name, e.g. a smaller English one. `ziomek
-    # --list-tts-models` prints the names the engine answers; leaving this unset lets the engine
-    # choose, as it did before any name existed here.
-    tts_model: str | None = None
+    # The models the engines are asked for by name, e.g. a smaller English one. Several can be named,
+    # which is how a run can hold more than one model at once. `ziomek --list-tts-models` prints the
+    # names an engine answers; leaving this unset lets each engine choose, as it did before any name
+    # existed here.
+    tts_model: list[str] = Field(default_factory=list)
     voice: str = "default"
     cache_dir: str | None = None
     audio_backend: str = "sounddevice"
@@ -51,9 +60,10 @@ class Settings(BaseModel):
     state_machine_run_interval: float = 0.05
 
     @field_validator("tts_model", mode="before")
-    def model_as_the_engine_knows_it(cls, value):
-        """A model written as `engine/model` reads as the name the engine knows; another engine is refused."""
-        return value if value is None else model_name_known_here(value)
+    def models_as_the_engines_know_them(cls, value):
+        """Several models can be named in one word, which is how a command line reads, and each reads
+        as the engine it names knows it; an engine this app does not answer is refused."""
+        return [model_name_known_here(part) for part in _named_models(value)]
 
     @model_validator(mode="after")
     def one_model_answered(self):
@@ -132,7 +142,7 @@ class Settings(BaseModel):
         *,
         port: int | None = None,
         model_path: str | None = None,
-        tts_model: str | None = None,
+        tts_model: str | list[str] | None = None,
         voice: str | None = None,
         cache_dir: str | None = None,
         host: str | None = None,
@@ -169,7 +179,7 @@ class Settings(BaseModel):
             host=cli_host_val,
             port=port if port is not None else file_settings.port,
             model_path=model_path or file_settings.model_path,
-            tts_model=tts_model or file_settings.tts_model,
+            tts_model=_named_models(tts_model) or file_settings.tts_model,
             voice=voice or file_settings.voice,
             cache_dir=cache_dir or file_settings.cache_dir,
             no_browser=no_browser_val,
@@ -194,8 +204,8 @@ class Settings(BaseModel):
 # Server settings
 # port: 5004
 # model_path:
-# The model the engine is asked for by name (a smaller English one, for instance).
-# `ziomek --list-tts-models` prints the names an engine answers.
+# The models the engines are asked for by name (a smaller English one, for instance), several at
+# once separated by commas. `ziomek --list-tts-models` prints the names an engine answers.
 # tts_model:
 # voice: default
 # cache_dir:

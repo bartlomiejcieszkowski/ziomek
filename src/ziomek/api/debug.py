@@ -23,17 +23,16 @@ def _get_server_globals() -> dict[str, Any]:
     from ziomek.server import (
         _audio_player,
         _gamepad_manager,
+        _speech,
         _state_machine,
         _stt_engine,
-        _tts_model,
-        _voice_cache,
         get_uptime,
     )
 
     state: dict[str, Any] = {
         "uptime_seconds": round(get_uptime(), 2),
-        "tts_model_ready": _tts_model is not None and _tts_model.ready,
-        "voice_cache_dir": _voice_cache.cache_dir if _voice_cache else None,
+        "tts_model_ready": _speech is not None and _speech.ready,
+        "voice_cache_dir": _speech.cache_dir if _speech else None,
         "audio_backend": _audio_player.backend_name if _audio_player else None,
         "audio_device": _audio_player.device_name if _audio_player else None,
         "state_machine_initialized": _state_machine is not None,
@@ -54,12 +53,13 @@ def _get_server_globals() -> dict[str, Any]:
 
 def _get_cache_stats() -> dict[str, Any]:
     """Get cache directory statistics."""
-    from ziomek.server import _voice_cache
+    from ziomek.server import _settings
 
-    if _voice_cache is None or _voice_cache.cache_dir is None:
+    cache_dir = _settings.cache_dir if _settings else None
+    if not cache_dir:
         return {"size_mb": 0, "files": 0, "cache_dir": None}
 
-    cache_path = Path(_voice_cache.cache_dir)
+    cache_path = Path(cache_dir)
     if not cache_path.exists():
         return {"size_mb": 0, "files": 0, "cache_dir": str(cache_path)}
 

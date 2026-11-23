@@ -1,4 +1,4 @@
-"""The model a run should ask its engine for is a value that can be configured."""
+"""The models a run should ask its engines for are values that can be configured, more than one at once."""
 
 import os
 import tempfile
@@ -10,18 +10,25 @@ from pydantic import ValidationError
 from ziomek.config import Settings
 
 
-def test_the_model_asked_of_the_engine_is_a_configured_knob():
-    """Nothing stated means the engine chooses; a stated word is kept as it was given."""
-    assert Settings().tts_model is None, "a model was chosen before anyone asked"
+def test_the_models_asked_of_the_engine_are_a_configured_knob():
+    """Nothing stated means the engine chooses; a stated word is kept as one model asked for."""
+    assert Settings().tts_model == [], "a model was chosen before anyone asked"
 
     content = "tts_model: english_2m_2026-10\n"
     with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
         f.write(content)
         path = f.name
     try:
-        assert Settings.load(path).tts_model == "english_2m_2026-10", "the written model was not read back"
+        assert Settings.load(path).tts_model == ["english_2m_2026-10"], "the written model was not read back"
     finally:
         os.unlink(path)
+
+
+def test_models_named_together_in_one_word_are_read_as_the_models_each_names():
+    """A run told several models as one word, which is how a command line reads, gets each of them."""
+    assert Settings(tts_model="english, english_18m_2026-10").tts_model == ["english", "english_18m_2026-10"], (
+        "several models named in one word were kept as one model"
+    )
 
 
 def test_scaffold_config_documents_the_model_that_can_be_chosen():
@@ -35,16 +42,16 @@ def test_scaffold_config_documents_the_model_that_can_be_chosen():
         os.unlink(path)
 
 
-def test_a_model_named_on_the_command_line_outweighs_the_one_in_the_file(tmp_path):
+def test_a_model_named_on_the_command_line_outweighs_the_ones_in_the_file(tmp_path):
     """The thing a run is told as it starts decides over what was written down."""
-    with patch("ziomek.config.Settings.load", return_value=Settings(tts_model="english")):
+    with patch("ziomek.config.Settings.load", return_value=Settings(tts_model=["english"])):
         composed = Settings.compose(tts_model="english_2m_2026-10")
-    assert composed.tts_model == "english_2m_2026-10", "the written model outweighed the stated one"
+    assert composed.tts_model == ["english_2m_2026-10"], "the written models outweighed the stated one"
 
 
 def test_a_model_written_with_its_engine_is_read_as_the_name_the_engine_knows():
     """A line copied from what the command prints can be written down as it was printed."""
-    assert Settings(tts_model="pocket_tts/english_2m_2026-10").tts_model == "english_2m_2026-10", (
+    assert Settings(tts_model="pocket_tts/english_2m_2026-10").tts_model == ["english_2m_2026-10"], (
         "the printed form was not read as the model name the engine knows"
     )
 

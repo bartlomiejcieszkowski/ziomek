@@ -14,7 +14,7 @@ from typing import Any, Optional
 
 import torch  # type: ignore[import-untyped]
 
-from ziomek.tts.engines import FAILED, LOADING, NOT_INSTALLED, READY, Voice
+from ziomek.tts.engines import FAILED, LOADING, NOT_INSTALLED, READY, FamilyNotInstalled, Voice
 
 logger = logging.getLogger(__name__)
 
@@ -85,13 +85,13 @@ class PocketTTSInstance:
         name_to_use = "cosette" if name == "default" else name
         return self._tts_model.get_state_for_audio_prompt(name_to_use)
 
-    def load(self, tts_model: str | None = None, model_path: str | None = None) -> None:
+    def load(self, model: str | None = None, model_path: str | None = None) -> None:
         """Bring this model up, asked for either by name or by a config file."""
         from pocket_tts import TTSModel  # type: ignore[import-untyped]
 
-        if tts_model:
-            logger.info("Loading Pocket TTS model named: %s", tts_model)
-            self._tts_model = TTSModel.load_model(language=tts_model)
+        if model:
+            logger.info("Loading Pocket TTS model named: %s", model)
+            self._tts_model = TTSModel.load_model(language=model)
         elif model_path:
             logger.info("Loading Pocket TTS model from: %s", model_path)
             self._tts_model = TTSModel.load_model(config=model_path)
@@ -99,7 +99,7 @@ class PocketTTSInstance:
             logger.info("Loading default Pocket TTS model")
             self._tts_model = TTSModel.load_model()
 
-        self.model_name = tts_model or (Path(model_path).stem if model_path else None) or self.model_name
+        self.model_name = model or (Path(model_path).stem if model_path else None) or self.model_name
         self.sample_rate = getattr(self._tts_model, "sample_rate", FALLBACK_SAMPLE_RATE)
         self.state = READY
         self.detail = ""
@@ -109,12 +109,12 @@ class PocketTTSInstance:
             type(self._tts_model).__name__,
         )
 
-    def ensure_loaded(self, tts_model: str | None = None, model_path: str | None = None) -> bool:
+    def ensure_loaded(self, model: str | None = None, model_path: str | None = None) -> bool:
         """Bring the model asked for up, answering False when it could not be brought up."""
         if self._tts_model is not None:
             return True
         try:
-            self.load(tts_model=tts_model, model_path=model_path)
+            self.load(model=model, model_path=model_path)
             return True
         except Exception as exc:
             logger.exception("Failed to load TTS model")
@@ -161,11 +161,16 @@ class PocketTTSFamily:
             return ["english"]
         return [model.partition("_")[0]]
 
-    def load(self, model: str | None) -> PocketTTSInstance:
-        """One loaded instance of this family, asked for by model name or left to the family."""
-        instance = PocketTTSInstance(model_name=model)
-        instance.load(tts_model=model)
-        return instance
+    def make(self, model: str | None) -> PocketTTSInstance:
+        """One model of this family, made and not brought up yet.
+
+        Making a model and reading its weights are kept apart so a run can be built, and answered
+        about, before any weights are read: the weights come when the run is asked to bring its
+        models up, which is while the app comes up rather than at the first thing said.
+        """
+        if not self.installed():
+            raise FamilyNotInstalled(f"{ENGINE} is not installed here")
+        return PocketTTSInstance(model_name=model)
 
 
 FAMILY = PocketTTSFamily()

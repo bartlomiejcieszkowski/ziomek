@@ -22,6 +22,7 @@ from ziomek.mcp import set_dev_mode
 from ziomek.mcp import tools as mcp_tools_module
 from ziomek.roster import Roster
 from ziomek.scheduler import clear, register, run
+from ziomek.tts.speech import Speech
 
 
 @pytest.fixture(autouse=True)
@@ -139,7 +140,7 @@ class TestMcpCallTool:
             with patch("ziomek.server._state_machine", None):
                 with patch("ziomek.server._stt_engine", None):
                     with patch("ziomek.server._audio_player", None):
-                        with patch("ziomek.server._tts_model", None):
+                        with patch("ziomek.server._speech", None):
                             with patch("ziomek.server.get_uptime", return_value=123.45):
                                 result = asyncio.run(mcp_tools_module._handle_status())
                                 assert result.is_error is False
@@ -166,7 +167,7 @@ class TestMcpCallTool:
             with patch("ziomek.server._state_machine", None):
                 with patch("ziomek.server._stt_engine", None):
                     with patch("ziomek.server._audio_player", None):
-                        with patch("ziomek.server._tts_model", None):
+                        with patch("ziomek.server._speech", None):
                             with patch("ziomek.server.get_uptime", return_value=123.45):
                                 for name in ("status", "get_transcription", "stop_listening"):
                                     result = asyncio.run(
@@ -180,7 +181,7 @@ class TestMcpCallTool:
         """Play returns error when TTS model not loaded."""
         mock_model = MagicMock()
         mock_model.ready = False
-        with patch("ziomek.server._tts_model", mock_model):
+        with patch("ziomek.server._speech", Speech([mock_model])):
             with patch("ziomek.server._settings", None):
                 result = asyncio.run(mcp_tools_module._handle_play({"text": "hello"}))
                 assert result.is_error is True
@@ -196,16 +197,13 @@ class TestMcpPlayDoesNotTouchTheRoster:
         mock_model.ready = True
         roster = MagicMock()
         roster.participants = []
-        with patch("ziomek.server._tts_model", mock_model):
+        with patch("ziomek.server._speech", Speech([mock_model])):
             with patch("ziomek.server._settings", None):
                 with patch.object(mcp_tools_module, "get_roster", return_value=roster):
                     with patch("ziomek.tts.generate.generate_wav") as generate:
                         generate.return_value = (base64.b64encode(b"audio").decode(), 0.5, 16000)
-                        with patch("ziomek.server._voice_cache", object()):
-                            with patch("ziomek.server._audio_player", None):
-                                result = asyncio.run(
-                                    mcp_tools_module._handle_play({"text": "hello", "voice": "cosette"})
-                                )
+                        with patch("ziomek.server._audio_player", None):
+                            result = asyncio.run(mcp_tools_module._handle_play({"text": "hello", "voice": "cosette"}))
         assert json.loads(result.content[0].text)["voice"] == "cosette"
         roster.record.assert_not_called()
 

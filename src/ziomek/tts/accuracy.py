@@ -368,7 +368,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     model = PocketTTSInstance()
     voice_cache = VoiceStateCache(model)
 
-    if not model.ensure_loaded(tts_model=tts_model):
+    if not model.ensure_loaded(model=tts_model):
         logger.error("Failed to load TTS model — aborting benchmark")
         return []
 
