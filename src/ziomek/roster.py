@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from ziomek.messages import decide_time
 from ziomek.names import load_name_lists
 from ziomek.scheduler import forget, register
-from ziomek.tts.voices import VOICES, voice_parts
+from ziomek.tts.engines import voice_words
+from ziomek.tts.voices import voice_parts
 
 
 @dataclass
@@ -147,6 +148,7 @@ class Roster:
         name_lists: dict[str, list[str]] | None = None,
         voices: list[str] | None = None,
         skins: list[str] | None = None,
+        speech=None,
     ) -> None:
         self.pool: list[tuple[str, str, str]] = list(pool or [])
         # Used when an entry names no skin, which is the config default.
@@ -162,8 +164,12 @@ class Roster:
         self.words: list[str] = list(words or [])
         # Name lists from the package resources, read as one pool of names.
         self.name_lists: dict[str, list[str]] = {k: list(v) for k, v in (name_lists or {}).items()}
+        # The models this call speaks with, asked which voices exist at all. A call built alone has
+        # no run to ask, and falls back to what the engines here answer for their default model.
+        self.speech = speech
         # The sets a name that is not in the pool is drawn from, at random among what no one wears.
-        self.voices: list[str] = list(voices or VOICES)
+        drawn_voices = voices if voices is not None else (speech.voices() if speech is not None else None)
+        self.voices: list[str] = list(drawn_voices) if drawn_voices else voice_words()
         self.skins: list[str] = list(skins or [])
         self.quiet_for = quiet_for
         self.rng = rng or random.Random()
@@ -192,9 +198,19 @@ class Roster:
         # answer stops here, before a tile shows a voice that could never speak.
         if participant.voice:
             try:
-                voice_parts(participant.voice)
+                stated_engine, stated_model = voice_parts(participant.voice)[1:]
             except ValueError as exc:
                 raise UnknownVoiceError(str(exc)) from exc
+            # A name that says which model should speak it is answered by a run holding that model,
+            # so a name naming a model this run does not hold stops here. A name written on its own
+            # is left to the model to answer, as it always was, since a model can speak a voice no
+            # list here mentions.
+            if (
+                self.speech is not None
+                and (stated_engine or stated_model)
+                and not self.speech.speaks(participant.voice)
+            ):
+                raise UnknownVoiceError(f"{participant.voice} is not a voice this run can speak")
         # What was given for a face is taken before anything is drawn for the name.
         if skin is None:
             participant.skin = self._pick_skin(participant.name)
@@ -410,7 +426,7 @@ class Roster:
 _roster: Roster | None = None
 
 
-def build_roster(settings) -> Roster:
+def build_roster(settings, speech=None) -> Roster:
     """Build the roster for the current call from the configured pool."""
     global _roster
     from ziomek.api import avatar_ws, roster_ws
@@ -422,6 +438,7 @@ def build_roster(settings) -> Roster:
         words=list(settings.roster_words),
         name_lists=load_name_lists(),
         skins=list(registry.list()) if registry else [],
+        speech=speech,
         quiet_for=settings.roster_quiet_for,
         push_hook=avatar_ws.notify_change,
         changed=roster_ws.tell_page,

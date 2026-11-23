@@ -14,8 +14,6 @@ from mcp.types import (
     TextResourceContents,
 )
 
-from ziomek.tts.voices import DEFAULT_VOICE, VOICES
-
 logger = logging.getLogger(__name__)
 
 RESOURCES = [
@@ -48,11 +46,13 @@ RESOURCES = [
 
 
 async def _get_voices() -> ReadResourceResult:
+    from ziomek.api.tts import what_can_be_spoken
+
     return ReadResourceResult(
         contents=[
             TextResourceContents(
                 uri="voices://",
-                text=json.dumps({"voices": list(VOICES), "default": DEFAULT_VOICE}),
+                text=json.dumps(what_can_be_spoken()),
             )
         ],
     )

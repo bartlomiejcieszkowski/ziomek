@@ -1,7 +1,10 @@
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
 from ziomek.server import create_app
+from ziomek.tts.engines import Voice
 
 
 @pytest.fixture
@@ -28,24 +31,48 @@ def test_list_voices(client):
     data = resp.json()
     assert "voices" in data
     assert "default" in data
-    assert data["default"] == "cosette"
+    # The name a voice written on its own reaches is answered by the model the run holds, so which
+    # name it is comes from that model, and what can be checked here is that the answer is one of
+    # the names this run answers.
+    assert data["default"] in data["voices"], "a default was stated that this run does not answer"
 
 
-def an_answer_for_one_model(engine="pocket_tts", model=None, state="ready", detail="", sample_rate=24000):
+def an_answer_for_one_model(
+    engine: str = "pocket_tts",
+    model: str | None = None,
+    state: str = "ready",
+    detail: str = "",
+    sample_rate: int = 24000,
+):
     """One model a run holds, as the status route should see it."""
 
     class Held:
         def __init__(self):
             self.engine = engine
             self.model_name = model
-            self.key = engine if model is None else f"{engine}/{model}"
             self.state = state
             self.detail = detail
             self.sample_rate = sample_rate
 
         @property
-        def ready(self):
+        def key(self) -> str:
+            return self.engine if self.model_name is None else f"{self.engine}/{self.model_name}"
+
+        @property
+        def ready(self) -> bool:
             return self.state == "ready"
+
+        def voices(self) -> list[Voice]:
+            return [Voice(name="cosette", engine=self.engine, model=self.model_name)]
+
+        def voice_state(self, voice: str) -> Any:
+            raise RuntimeError("no weights were read here")
+
+        def speak(self, state: Any, text: str) -> Any:
+            raise RuntimeError("no weights were read here")
+
+        def load(self, model: str | None = None, model_path: str | None = None) -> None:
+            raise RuntimeError("no weights were read here")
 
     return Held()
 
