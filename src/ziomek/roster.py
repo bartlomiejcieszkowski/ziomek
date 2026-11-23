@@ -280,8 +280,8 @@ class Roster:
         register(machine)
         return machine
 
-    def _candidates(self, key: int) -> list[tuple[str, str]]:
-        """Entries with the lowest usage count for the given pool field."""
+    def _candidates(self) -> list[tuple[str, str, str]]:
+        """Pool entries whose name has been used least, which is what a draw for a voice or a face picks from."""
         counts = {entry[0]: self.usage_counts.get(entry[0], 0) for entry in self.pool}
         lowest = min(counts.values()) if counts else 0
         return [entry for entry in self.pool if counts[entry[0]] == lowest]
@@ -313,7 +313,7 @@ class Roster:
             return ""
 
         # Every first name is in the call, so the second part comes from the words.
-        base = self.rng.choice(self._candidates(0))[0]
+        base = self.rng.choice(self._candidates())[0]
         combos = [f"{base} {word}" for word in self.words if f"{base} {word}" not in taken]
         if not combos:
             return ""
