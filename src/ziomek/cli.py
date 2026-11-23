@@ -99,12 +99,13 @@ def benchmark_run_cmd(args):
     """Run a benchmark (TTS accuracy or STT quality)."""
     if args.benchmark_type == "tts":
         # Run TTS accuracy benchmark
+        from ziomek.config import named_tts_models
         from ziomek.tts.accuracy import main as accuracy_main
 
         accuracy_main(
             voices=args.voices,
-            models=args.models,
-            tts_model=args.tts_model,
+            stt_models=args.stt_models,
+            tts_models=named_tts_models(args.tts_models),
             categories=args.categories,
             iterations=args.iterations,
             output=args.output,
@@ -120,7 +121,7 @@ def benchmark_run_cmd(args):
         stt_benchmark_main(
             engines=args.engines,
             voices=args.voices,
-            models=args.models,
+            models=args.stt_models,
             categories=args.categories,
             iterations=args.iterations,
             output_dir=args.output_dir,
@@ -313,7 +314,7 @@ def main():
         help="Voices to test",
     )
     tts_parser.add_argument(
-        "--models",
+        "--stt-models",
         nargs="+",
         default=["tiny", "tiny.en", "base", "base.en", "small", "small.en"],
         help="STT models to test",
@@ -359,10 +360,11 @@ def main():
         help="Log level",
     )
     tts_parser.add_argument(
-        "--tts-model",
-        type=str,
+        "--tts-models",
+        nargs="+",
         default=None,
-        help="TTS model to measure, asked of the engine by name (ziomek --list-tts-models)",
+        help="TTS models to measure, asked of the engine by name; several separated by commas "
+        "(ziomek --list-tts-models)",
     )
     tts_parser.set_defaults(func=benchmark_run_cmd)
 
@@ -384,7 +386,7 @@ def main():
         help="Voices to test",
     )
     stt_parser.add_argument(
-        "--models",
+        "--stt-models",
         nargs="+",
         default=["tiny", "tiny.en", "base", "base.en", "small", "small.en"],
         help="STT models to test",

@@ -8,11 +8,12 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from ziomek.tts.engines import model_name_known_here
 
 
-def _named_models(named: "str | list[str] | None") -> list[str]:
+def named_tts_models(named: "str | list[str] | None") -> list[str]:
     """The models a run was told, read out of whatever shape the command line or the file gave them."""
     if named is None:
         return []
-    parts = named.split(",") if isinstance(named, str) else list(named)
+    chunks = [named] if isinstance(named, str) else list(named)
+    parts = [part for chunk in chunks for part in chunk.split(",")]
     return [part.strip() for part in parts if part.strip()]
 
 
@@ -63,7 +64,7 @@ class Settings(BaseModel):
     def models_as_the_engines_know_them(cls, value):
         """Several models can be named in one word, which is how a command line reads, and each reads
         as the engine it names knows it; an engine this app does not answer is refused."""
-        return [model_name_known_here(part) for part in _named_models(value)]
+        return [model_name_known_here(part) for part in named_tts_models(value)]
 
     @model_validator(mode="after")
     def one_model_answered(self):
@@ -179,7 +180,7 @@ class Settings(BaseModel):
             host=cli_host_val,
             port=port if port is not None else file_settings.port,
             model_path=model_path or file_settings.model_path,
-            tts_model=_named_models(tts_model) or file_settings.tts_model,
+            tts_model=named_tts_models(tts_model) or file_settings.tts_model,
             voice=voice or file_settings.voice,
             cache_dir=cache_dir or file_settings.cache_dir,
             no_browser=no_browser_val,
