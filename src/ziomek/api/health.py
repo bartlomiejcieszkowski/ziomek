@@ -6,8 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter
 
-from ziomek import __version__
-from ziomek.server import _audio_player, _tts_model, _voice_cache, get_uptime
+from ziomek import __version__, server
 
 router = APIRouter(tags=["Health"])
 
@@ -19,15 +18,18 @@ router = APIRouter(tags=["Health"])
 )
 async def status():
     """Get server health status."""
-    ready = _tts_model is not None and _tts_model.ready
+    # The run is read here rather than imported once, because the models a run holds are put there
+    # while the app comes up, long after this module was first read.
+    held = server._speech
+    ready = held is not None and held.ready
     model_loaded = ready
 
     # Audio backend info
     audio_backend = "unknown"
     audio_device = None
-    if _audio_player is not None:
-        audio_backend = _audio_player.backend_name
-        audio_device = _audio_player.device_name
+    if server._audio_player is not None:
+        audio_backend = server._audio_player.backend_name
+        audio_device = server._audio_player.device_name
 
     # STT info
     stt_info: dict[str, object] = {"engine": None, "model": None, "state": None}
@@ -43,8 +45,8 @@ async def status():
 
     # Cache stats
     cache_stats: dict[str, object] = {"size_mb": 0, "files": 0}
-    if _voice_cache is not None and _voice_cache._cache_dir:
-        cache_dir = Path(_voice_cache._cache_dir)
+    if held is not None and held.cache_dir:
+        cache_dir = Path(held.cache_dir)
         if cache_dir.exists():
             files = list(cache_dir.glob("*.wav")) + list(cache_dir.glob("*.mp3"))
             cache_stats["files"] = len(files)
@@ -52,12 +54,12 @@ async def status():
             cache_stats["size_mb"] = round(total_bytes / (1024 * 1024), 2)
 
     return {
-        "uptime_seconds": round(get_uptime(), 2),
+        "uptime_seconds": round(server.get_uptime(), 2),
         "model_loaded": model_loaded,
         "ready": ready,
         "audio_backend": audio_backend,
         "audio_device": audio_device,
-        "cache_dir": _voice_cache._cache_dir if _voice_cache else None,
+        "cache_dir": held.cache_dir if held else None,
         "cache_stats": cache_stats,
         "endpoints": {
             "tts": ["POST /api/tts/generate", "POST /api/tts/speak", "GET /api/tts/status", "GET /api/tts/voices"],

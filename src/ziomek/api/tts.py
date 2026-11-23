@@ -8,27 +8,55 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from ziomek.tts.engines import SpeechInstance
 from ziomek.tts.voices import DEFAULT_VOICE, VOICES
 
 router = APIRouter(prefix="/api/tts", tags=["TTS"])
 
 
-def _cannot_speak(exc: ValueError) -> JSONResponse:
-    """A voice that asks for something this app cannot speak, answered with the reason it was read."""
+def cannot_speak(exc: ValueError) -> JSONResponse:
+    """A voice that asks for something this app cannot speak, answered with the reason it was read.
+
+    Every entrance that speaks answers this way, so a page told about a voice it cannot have reads the
+    same words a tool reads.
+    """
     return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+def _languages_spoken(instance: SpeechInstance) -> list[str]:
+    """The languages the family of one model says that model speaks."""
+    from ziomek.tts.engines import family_named
+
+    family = family_named(instance.engine)
+    return family.languages(instance.model_name) if family is not None else []
 
 
 @router.get(
     "/status",
     summary="Get TTS status",
-    description="Check if the TTS model is loaded and available.",
+    description="Check which models this run holds, and what each of them can do.",
 )
 async def tts_status() -> dict:
-    """Get TTS server status."""
-    from ziomek.server import _tts_model
+    """Get TTS server status, one answer per model this run holds."""
+    from ziomek.server import _speech
 
-    ready = _tts_model is not None and _tts_model.ready  # type: ignore[arg-type]
-    return {"ready": ready, "voices": list(VOICES)}
+    held = _speech.instances if _speech is not None else []
+    entries = [
+        {
+            "engine": instance.engine,
+            "model": instance.model_name,
+            "key": instance.key,
+            # The state word is what tells a reader what to do: `loading` asks for a moment, while
+            # `not_installed` or `failed` says asking again will not help.
+            "state": instance.state,
+            "ready": instance.ready,
+            "detail": instance.detail,
+            "sample_rate": instance.sample_rate,
+            "languages": _languages_spoken(instance),
+        }
+        for instance in held
+    ]
+    return {"ready": bool(_speech and _speech.ready), "instances": entries, "voices": list(VOICES)}
 
 
 @router.get(
@@ -43,19 +71,19 @@ async def list_voices() -> dict:
 
 @router.post(
     "/generate",
+    response_model=None,
     summary="Generate WAV from text",
     description="Synthesize text to WAV audio using PocketTTS. Returns base64-encoded audio.",
 )
-async def tts_generate(request: Request) -> dict:
+async def tts_generate(request: Request) -> dict | JSONResponse:
     """Generate WAV audio from text."""
-    from ziomek.server import _settings, _tts_model, _voice_cache
+    from ziomek.server import _settings, _speech
 
-    if _tts_model is None or not _tts_model.ready:
-        _tts_model.load(  # type: ignore[arg-type]
-            tts_model=_settings.tts_model if _settings else None,
-            model_path=_settings.model_path if _settings else None,
-        )
-    if _tts_model is None or not _tts_model.ready:
+    # A model whose weights are not there yet is asked for here, since a page that asks to be heard
+    # is not the thing that decides when the run reads them.
+    if _speech is not None and not _speech.ready:
+        _speech.bring_up(model_path=_settings.model_path if _settings else None)
+    if _speech is None or not _speech.ready:
         return JSONResponse(status_code=503, content={"error": "TTS model not loaded"})
     body = await request.json()
     text = body.get("text", "")
@@ -63,9 +91,12 @@ async def tts_generate(request: Request) -> dict:
     from ziomek.tts.generate import generate_wav
 
     try:
-        audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+        # Which model speaks this voice is settled once, here, so everything after asks that model
+        # with its own name and hands it that model's own voice states.
+        model, voice_name = _speech.find(voice)
+        audio_b64, duration, sample_rate = generate_wav(model, _speech.cache_of(model), text, voice_name)
     except ValueError as exc:
-        return _cannot_speak(exc)
+        return cannot_speak(exc)
     return {
         "audio_b64": audio_b64,
         "duration": duration,
@@ -78,19 +109,17 @@ async def tts_generate(request: Request) -> dict:
 
 @router.post(
     "/speak",
+    response_model=None,
     summary="Generate and play audio",
     description="Synthesize text to speech and start playback immediately.",
 )
-async def tts_speak(request: Request) -> dict:
+async def tts_speak(request: Request) -> dict | JSONResponse:
     """Generate and play audio."""
-    from ziomek.server import _audio_player, _settings, _tts_model, _voice_cache
+    from ziomek.server import _audio_player, _settings, _speech
 
-    if _tts_model is None or not _tts_model.ready:
-        _tts_model.load(  # type: ignore[arg-type]
-            tts_model=_settings.tts_model if _settings else None,
-            model_path=_settings.model_path if _settings else None,
-        )
-    if _tts_model is None or not _tts_model.ready:
+    if _speech is not None and not _speech.ready:
+        _speech.bring_up(model_path=_settings.model_path if _settings else None)
+    if _speech is None or not _speech.ready:
         return JSONResponse(status_code=503, content={"error": "TTS not ready"})
     body = await request.json()
     text = body.get("text", "")
@@ -98,9 +127,12 @@ async def tts_speak(request: Request) -> dict:
     from ziomek.tts.generate import generate_wav
 
     try:
-        audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+        # The model is chosen before anything is spoken, so a voice naming a model this run does not
+        # hold is refused here rather than spoken with a different model quietly.
+        model, voice_name = _speech.find(voice)
+        audio_b64, duration, sample_rate = generate_wav(model, _speech.cache_of(model), text, voice_name)
     except ValueError as exc:
-        return _cannot_speak(exc)
+        return cannot_speak(exc)
     import base64
 
     wav_bytes = base64.b64decode(audio_b64)

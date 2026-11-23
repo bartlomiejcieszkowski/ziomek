@@ -45,19 +45,31 @@ class Voice:
         return self.full_name if several_instances else self.name
 
 
+class FamilyNotInstalled(Exception):
+    """The package a family is built on is not in this environment, so no model of it can be had."""
+
+
 class SpeechInstance(Protocol):
     """One loaded model of a family, as a run holds it."""
 
     engine: str
     model_name: str | None
-    key: str
     state: str
     detail: str
     sample_rate: int
 
     @property
+    def key(self) -> str:
+        """What this model is known by, so a voice can name the one it wants."""
+        ...
+
+    @property
     def ready(self) -> bool:
         """Whether this instance can be spoken with now."""
+        ...
+
+    def load(self, model: str | None = None, model_path: str | None = None) -> None:
+        """Read the weights this model needs, asked for either by name or by a config file."""
         ...
 
     def voices(self) -> list[Voice]:
@@ -74,7 +86,7 @@ class SpeechInstance(Protocol):
 
 
 class SpeechFamily(Protocol):
-    """A speech family as the run asks it: the install, its voices, its models, and a loaded model."""
+    """A speech family as the run asks it: the install, its voices, its models, and a model it makes."""
 
     engine: str
 
@@ -94,8 +106,12 @@ class SpeechFamily(Protocol):
         """The languages a model of this family speaks."""
         ...
 
-    def load(self, model: str | None) -> SpeechInstance:
-        """One loaded instance of this family, asked for by model name or left to the family."""
+    def make(self, model: str | None) -> SpeechInstance:
+        """One model of this family, made and not brought up yet, or left to the family.
+
+        Raises:
+            FamilyNotInstalled: when the package this family is built on is not here at all.
+        """
         ...
 
 

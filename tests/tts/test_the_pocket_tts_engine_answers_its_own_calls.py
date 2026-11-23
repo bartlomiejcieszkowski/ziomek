@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
-from ziomek.tts.engines.pocket_tts import FAMILY, PocketTTSInstance
+from ziomek.tts.engines import LOADING
+from ziomek.tts.engines.pocket_tts import FAMILY, PocketTTSFamily, PocketTTSInstance
 
 
 def test_engine_initialization():
@@ -32,7 +33,7 @@ def test_a_newer_model_states_the_rate_it_speaks_at():
     with patch("pocket_tts.TTSModel") as model_class:
         model_class.load_model.return_value = MagicMock(sample_rate=16000)
         instance = PocketTTSInstance()
-        instance.load(tts_model="english_2m_refl_2026-10")
+        instance.load(model="english_2m_refl_2026-10")
 
     assert instance.sample_rate == 16000, "the rate was taken from a word rather than from the model"
     assert instance.model_name == "english_2m_refl_2026-10"
@@ -56,3 +57,12 @@ def test_the_name_default_reaches_the_engine_as_the_voice_the_engine_shipped():
     instance._tts_model = engine
     instance.voice_state("default")
     engine.get_state_for_audio_prompt.assert_called_once_with("cosette")
+
+
+def test_a_model_a_family_makes_is_not_brought_up_until_the_run_asks():
+    """A family making a model is not the same as loading it: the run asks for the weights."""
+    made = PocketTTSFamily().make("english_2m_refl_2026-10")
+
+    assert made.state == LOADING
+    assert made.model is None
+    assert made.model_name == "english_2m_refl_2026-10"

@@ -11,6 +11,7 @@ import ziomek.roster
 from ziomek.config import Settings
 from ziomek.mcp import tools as mcp_tools_module
 from ziomek.roster import build_roster, get_roster
+from ziomek.tts.speech import Speech
 
 
 @pytest.fixture(autouse=True)
@@ -191,12 +192,12 @@ def test_speaking_for_a_participant_uses_the_voice_assigned_to_it():
 
     class ready_model:
         ready = True
-        model_path = None
+        key = "pocket_tts"
+        model_name = None
 
     with (
         patch("ziomek.server._settings", settings),
-        patch("ziomek.server._tts_model", ready_model()),
-        patch("ziomek.server._voice_cache", object()),
+        patch("ziomek.server._speech", Speech([ready_model()])),
         patch("ziomek.server._audio_player", None),
         patch("ziomek.tts.generate.generate_wav", fake_generate_wav),
     ):
@@ -215,7 +216,8 @@ def test_saying_text_records_what_was_said_for_that_participant():
 
     class ready_model:
         ready = True
-        model_path = None
+        key = "pocket_tts"
+        model_name = None
 
     _, joined = _call("join", {"name": "John A."}, settings)
 
@@ -224,8 +226,7 @@ def test_saying_text_records_what_was_said_for_that_participant():
 
     with (
         patch("ziomek.server._settings", settings),
-        patch("ziomek.server._tts_model", ready_model()),
-        patch("ziomek.server._voice_cache", object()),
+        patch("ziomek.server._speech", Speech([ready_model()])),
         patch("ziomek.server._audio_player", None),
         patch("ziomek.tts.generate.generate_wav", fake_generate_wav),
     ):
@@ -248,7 +249,8 @@ def test_write_records_text_without_speaking_it():
 
     class ready_model:
         ready = True
-        model_path = None
+        key = "pocket_tts"
+        model_name = None
 
     spoken = []
 
@@ -258,8 +260,7 @@ def test_write_records_text_without_speaking_it():
 
     with (
         patch("ziomek.server._settings", settings),
-        patch("ziomek.server._tts_model", ready_model()),
-        patch("ziomek.server._voice_cache", object()),
+        patch("ziomek.server._speech", Speech([ready_model()])),
         patch("ziomek.server._audio_player", None),
         patch("ziomek.tts.generate.generate_wav", fake_generate_wav),
     ):
@@ -284,12 +285,12 @@ def test_saying_text_is_recorded_by_default():
 
     class ready_model:
         ready = True
-        model_path = None
+        key = "pocket_tts"
+        model_name = None
 
     with (
         patch("ziomek.server._settings", settings),
-        patch("ziomek.server._tts_model", ready_model()),
-        patch("ziomek.server._voice_cache", object()),
+        patch("ziomek.server._speech", Speech([ready_model()])),
         patch("ziomek.server._audio_player", None),
         patch("ziomek.tts.generate.generate_wav", lambda *a: (b"", 0.0, 24000)),
     ):
@@ -306,12 +307,12 @@ def test_saying_text_with_record_false_only_spoken_without_writing_it_down():
 
     class ready_model:
         ready = True
-        model_path = None
+        key = "pocket_tts"
+        model_name = None
 
     with (
         patch("ziomek.server._settings", settings),
-        patch("ziomek.server._tts_model", ready_model()),
-        patch("ziomek.server._voice_cache", object()),
+        patch("ziomek.server._speech", Speech([ready_model()])),
         patch("ziomek.server._audio_player", None),
         patch("ziomek.tts.generate.generate_wav", lambda *a: (b"", 0.0, 24000)),
     ):

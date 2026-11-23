@@ -29,9 +29,8 @@ from ziomek.logging import RequestIDMiddleware, get_log_buffer, setup_logging
 from ziomek.roster import build_roster, get_roster, quiet_check
 from ziomek.scheduler import keep_moving, register
 from ziomek.stt import STTEngine, STTState, stt_installed
-from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.playback import AudioPlayer
-from ziomek.tts.voice import VoiceStateCache
+from ziomek.tts.speech import Speech, build_speech
 
 _logger = logging.getLogger(__name__)
 
@@ -44,8 +43,7 @@ _icon_path = Path(__file__).parent / "resources" / "favicon.svg"
 
 # Global state (initialized at startup)
 _startup_time: float = time.time()
-_tts_model: Optional[PocketTTSInstance] = None
-_voice_cache: Optional[VoiceStateCache] = None
+_speech: Optional[Speech] = None
 _audio_player: Optional[AudioPlayer] = None
 _state_machine: Optional[AvatarStateMachine] = None
 _stt_engine: Optional[STTEngine] = None
@@ -110,7 +108,7 @@ def create_app(
     mcp_config_exposed: bool = False,
     open_browser: bool = False,
 ) -> FastAPI:
-    global _tts_model, _voice_cache, _audio_player, _state_machine, _settings
+    global _speech, _audio_player, _state_machine, _settings
     if settings is None:
         settings = Settings()
     _settings = settings
@@ -154,9 +152,11 @@ def create_app(
     )
     # Add request ID tracing middleware
     app.add_middleware(RequestIDMiddleware)
-    # Initialize TTS model (lazy load on first endpoint call)
-    _tts_model = PocketTTSInstance()
-    _voice_cache = VoiceStateCache(_tts_model, settings.cache_dir)
+    # The models this run speaks with, one per name config states. None of them is read from disk
+    # here: the weights are read while the app comes up, in `run_server`, so a page asking about the
+    # run can be answered about a model whose weights are still coming up. More than one model is
+    # held only in dev mode; a run without it speaks with the first name and says so in the log.
+    _speech, _ = build_speech(models=settings.tts_model, allow_several=dev_mode, cache_dir=settings.cache_dir)
     _audio_player = AudioPlayer(backend_name=settings.audio_backend)
     # Initialize avatar components
     _state_machine = AvatarStateMachine()
@@ -363,14 +363,11 @@ def run_server(
             mcp_thread = threading.Thread(target=_start_mcp_http, daemon=True)
             mcp_thread.start()
 
-    # A say is not the first thing to wait for a model: it is asked for here, while nothing can
-    # yet be answered, so a request that arrives is met by a voice that can already speak. A
-    # voice that cannot be loaded is stated as a problem and leaves everything else answering.
-    if _tts_model is not None:
-        try:
-            _tts_model.load(tts_model=settings.tts_model, model_path=settings.model_path)
-        except Exception as exc:
-            _logger.warning("TTS model could not be loaded, so nothing will be spoken: %s", exc)
+    # A say is not the first thing to wait for a model: the weights are read here, while nothing can
+    # yet be answered, so a request that arrives is met by a voice that can already speak. A model
+    # that cannot be had is stated once and leaves every other model answering.
+    if _speech is not None:
+        _speech.bring_up(model_path=settings.model_path)
 
     # The app runs on its own port whatever the tools are reached through.
     uvicorn.run(app, host=settings.host, port=effective_port)

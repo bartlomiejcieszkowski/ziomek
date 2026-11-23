@@ -303,15 +303,13 @@ async def _handle_say(arguments: dict) -> CallToolResult:
 
 async def _handle_play(arguments: dict) -> CallToolResult:
     """Play text with a voice without taking part in a call."""
-    from ziomek.server import _audio_player, _settings, _tts_model, _voice_cache
+    from ziomek.server import _audio_player, _settings, _speech
 
-    if _tts_model is None or not _tts_model.ready:
-        if _tts_model is not None:
-            _tts_model.load(
-                tts_model=_settings.tts_model if _settings else None,
-                model_path=_settings.model_path if _settings else None,
-            )
-    if _tts_model is None or not _tts_model.ready:
+    # A model whose weights are not there yet is asked for here, as at the other entrances, so the
+    # first thing said through a tool is not the thing that starts the reading.
+    if _speech is not None and not _speech.ready:
+        _speech.bring_up(model_path=_settings.model_path if _settings else None)
+    if _speech is None or not _speech.ready:
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps({"error": "TTS model not loaded"}))],
             is_error=True,
@@ -322,13 +320,11 @@ async def _handle_play(arguments: dict) -> CallToolResult:
     text = arguments.get("text", "")
     # Play does not take part in a call, so no participant is looked up here.
     voice = arguments.get("voice") or "default"
-    if _voice_cache is None:
-        return CallToolResult(
-            content=[TextContent(type="text", text=json.dumps({"error": "Voice cache not initialized"}))],
-            is_error=True,
-        )
     try:
-        audio_b64, duration, sample_rate = generate_wav(_tts_model, _voice_cache, text, voice)
+        # The model this voice belongs to is settled before anything is spoken, which is also where a
+        # voice asking for a model this run does not hold is refused.
+        model, voice_name = _speech.find(voice)
+        audio_b64, duration, sample_rate = generate_wav(model, _speech.cache_of(model), text, voice_name)
     except ValueError as exc:
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps({"error": str(exc)}))],
@@ -647,9 +643,9 @@ async def _handle_read_messages(arguments: dict | None = None) -> CallToolResult
 
 
 async def _handle_status(arguments: dict | None = None) -> CallToolResult:
-    from ziomek.server import _audio_player, _stt_engine, _tts_model, get_uptime
+    from ziomek.server import _audio_player, _speech, _stt_engine, get_uptime
 
-    tts_ready = _tts_model is not None and _tts_model.ready
+    tts_ready = _speech is not None and _speech.ready
 
     stt_state = "uninitialized"
     stt_engine_name = "n/a"
