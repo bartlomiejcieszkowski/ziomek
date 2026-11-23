@@ -6,7 +6,8 @@ transcription → measure fidelity using Levenshtein ratio and WER.
 
 Usage:
     uv run python -m ziomek.tts.accuracy [--voices cosette default]
-    uv run python -m ziomek.tts.accuracy --models tiny base --output report.csv
+    uv run python -m ziomek.tts.accuracy --stt-models tiny base --output report.csv
+    uv run python -m ziomek.tts.accuracy --tts-models english,english_18m_2026-10
 """
 
 from __future__ import annotations
@@ -249,7 +250,7 @@ def _print_summary(results: list[dict[str, Any]]) -> None:
 
 def main(  # noqa: PLR0915 (complex function — benchmark runner)
     voices: list[str] | None = None,
-    models: list[str] | None = None,
+    stt_models: list[str] | None = None,
     categories: list[str] | None = None,
     iterations: int | None = None,
     output: str | None = None,
@@ -257,7 +258,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     store: bool = False,
     store_dir: str = "benchmarks",
     log_level: str = "INFO",
-    tts_model: str | None = None,
+    tts_models: list[str] | str | None = None,
 ) -> list[dict[str, Any]]:
     import sys
 
@@ -271,13 +272,14 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
             help="Voices to test",
         )
         parser.add_argument(
-            "--tts-model",
-            type=str,
+            "--tts-models",
+            nargs="+",
             default=None,
-            help="TTS model to measure, asked of the engine by name (ziomek --list-tts-models)",
+            help="TTS models to measure, asked of the engine by name, several separated by commas "
+            "(ziomek --list-tts-models)",
         )
         parser.add_argument(
-            "--models",
+            "--stt-models",
             nargs="+",
             default=DEFAULT_MODELS,
             help="STT models to test (default: all)",
@@ -325,7 +327,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         args = parser.parse_args()
 
         voices = args.voices
-        models = args.models
+        stt_models = args.stt_models
         categories = args.categories
         iterations = args.iterations
         output = args.output
@@ -333,13 +335,11 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         store = args.store
         store_dir = args.store_dir
         log_level = args.log_level
-        tts_model = args.tts_model
+        tts_models = args.tts_models
     else:
         # Use defaults for any None values
         if voices is None:
             voices = ["cosette", "default"]
-        if models is None:
-            models = DEFAULT_MODELS
         if categories is None:
             categories = ["simple", "complex", "names", "numbers", "technical", "long"]
         if iterations is None:
@@ -354,9 +354,15 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     cat_names = set(categories)
     filtered_texts = [(n, t) for n, t in SAMPLE_TEXTS if n in cat_names]
 
+    from ziomek.config import named_tts_models
+
+    named_speech_models = named_tts_models(tts_models)
+    if stt_models is None:
+        stt_models = DEFAULT_MODELS
+
     print(f"Voices: {', '.join(voices)}")
-    print(f"TTS model: {tts_model if tts_model else 'the engine default'}")
-    print(f"STT models: {', '.join(models)}")
+    print(f"TTS models: {', '.join(named_speech_models) if named_speech_models else 'the engine default'}")
+    print(f"STT models: {', '.join(stt_models)}")
     print(f"Categories: {', '.join(categories)}")
     print(f"Iterations: {iterations}")
     if output_dir:
@@ -368,7 +374,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     model = PocketTTSInstance()
     voice_cache = VoiceStateCache(model)
 
-    if not model.ensure_loaded(model=tts_model):
+    if not model.ensure_loaded(model=named_speech_models[0] if named_speech_models else None):
         logger.error("Failed to load TTS model — aborting benchmark")
         return []
 
@@ -384,7 +390,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     all_results: list[dict[str, Any]] = []
 
     for voice in voices:
-        for stt_model in models:
+        for stt_model in stt_models:
             if stt_engine:
                 stt_engine.reconfigure("faster_whisper", stt_model)
 
@@ -439,8 +445,8 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         from ziomek.benchmark.store import create_run, save_run
 
         # Collect unique STT models and voices from results
-        stt_models = list(set(r["stt_model"] for r in all_results))
-        tts_voices = list(set(r["voice"] for r in all_results))
+        answered_stt_models = sorted({r["stt_model"] for r in all_results})
+        tts_voices = sorted({r["voice"] for r in all_results})
 
         run = create_run(
             results=[
@@ -452,7 +458,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
                 }
                 for r in all_results
             ],
-            stt_models=stt_models,
+            stt_models=answered_stt_models,
             tts_voices=tts_voices,
         )
         path = save_run(run, store_dir=store_dir)

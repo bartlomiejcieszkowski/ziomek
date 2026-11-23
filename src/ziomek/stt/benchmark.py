@@ -353,7 +353,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
             help="STT engines to test (default: faster_whisper)",
         )
         parser.add_argument(
-            "--models",
+            "--stt-models",
             nargs="+",
             default=None,
             help=f"STT models to test (default: {DEFAULT_MODELS})",
@@ -397,7 +397,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         args = parser.parse_args()
 
         engines = args.engines
-        models = args.models
+        models = args.stt_models
         voices = args.voices
         categories_input = args.categories
         iterations = args.iterations
