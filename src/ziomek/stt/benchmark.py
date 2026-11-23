@@ -119,16 +119,16 @@ def _run_single(
     voice: str = "cosette",
 ) -> BenchmarkResult:
     """Generate WAV, transcribe, calculate metrics."""
-    from ziomek.tts.engine import TTSModelWrapper
+    from ziomek.tts.engines.pocket_tts import PocketTTSInstance
     from ziomek.tts.voice import VoiceStateCache
 
     # Generate audio from TTS
-    model = TTSModelWrapper()
+    model = PocketTTSInstance()
     model.load()
     cache = VoiceStateCache(model)
     voice_state = cache.load_voice(voice)
     start = time.time()
-    audio_tensor = model.generate_audio(voice_state, text)
+    audio_tensor = model.speak(voice_state, text)
     gen_time = (time.time() - start) * 1000
 
     # Convert tensor to WAV

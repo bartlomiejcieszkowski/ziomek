@@ -7,12 +7,12 @@ import numpy as np  # type: ignore[import-untyped]
 import scipy.io.wavfile as wavfile  # type: ignore[import-untyped]
 import torch  # type: ignore[import-untyped]
 
-from ziomek.tts.engine import TTSModelWrapper
+from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.voice import VoiceStateCache
 
 
 def generate_wav(
-    model: TTSModelWrapper,
+    model: PocketTTSInstance,
     voice_cache: VoiceStateCache,
     text: str,
     voice: str = "default",
@@ -25,7 +25,7 @@ def generate_wav(
     if not model.ready:
         raise RuntimeError("TTS model not loaded")
     voice_state = voice_cache.load_voice(voice)
-    audio_tensor = model.generate_audio(voice_state, text)
+    audio_tensor = model.speak(voice_state, text)
     if isinstance(audio_tensor, torch.Tensor):
         audio_np = audio_tensor.detach().cpu().numpy()
     else:

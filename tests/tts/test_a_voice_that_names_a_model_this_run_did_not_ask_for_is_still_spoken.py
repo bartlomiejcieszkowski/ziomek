@@ -5,23 +5,23 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ziomek.tts.engine import TTSModelWrapper
+from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.voice import VoiceStateCache
 
 
-def a_model_the_run_loaded(loaded_model_name):
-    """A stand-in for the engine, remembering each name a voice state was asked for."""
-    model = MagicMock(spec=TTSModelWrapper)
-    model.loaded_model_name = loaded_model_name
-    model.model.get_state_for_audio_prompt.return_value = {"voice": "cosette"}
+def a_model_the_run_loaded(model_name):
+    """A stand-in for the model a run holds, remembering each name a voice state was asked for."""
+    model = MagicMock(spec=PocketTTSInstance)
+    model.model_name = model_name
+    model.voice_state.return_value = {"voice": "cosette"}
     return model
 
 
-def test_a_voice_written_with_its_engine_is_asked_of_the_engine_by_its_voice_name():
-    """The engine knows voices by name alone, so the parts written after `@` are not asked of it."""
+def test_the_model_a_run_holds_is_asked_with_the_voice_name_as_it_was_written():
+    """The name is not shortened on the way to the model that speaks: it decides what a name means."""
     model = a_model_the_run_loaded(None)
     VoiceStateCache(model).load_voice("cosette@pocket_tts/english_2m_2026-10")
-    model.model.get_state_for_audio_prompt.assert_called_once_with("cosette")
+    model.voice_state.assert_called_once_with("cosette@pocket_tts/english_2m_2026-10")
 
 
 def test_a_voice_naming_a_model_this_run_did_not_ask_for_is_still_spoken():
@@ -55,4 +55,4 @@ def test_a_voice_naming_an_engine_this_app_does_not_answer_is_not_asked_of_the_e
     model = a_model_the_run_loaded(None)
     with pytest.raises(ValueError):
         VoiceStateCache(model).load_voice("cosette@elevenlabs/english")
-    model.model.get_state_for_audio_prompt.assert_not_called()
+    model.voice_state.assert_not_called()

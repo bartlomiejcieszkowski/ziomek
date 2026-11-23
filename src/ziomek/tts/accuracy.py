@@ -23,7 +23,7 @@ import numpy as np  # type: ignore[import-untyped]
 import scipy.io.wavfile as wavfile  # type: ignore[import-untyped]
 import torch  # type: ignore[import-untyped]
 
-from ziomek.tts.engine import TTSModelWrapper
+from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.voice import VoiceStateCache
 
 logger = logging.getLogger(__name__)
@@ -128,7 +128,7 @@ def word_error_rate(s1: str, s2: str) -> float:
 
 
 def _run_accuracy(
-    model: TTSModelWrapper,
+    model: PocketTTSInstance,
     voice_cache: VoiceStateCache,
     stt_engine,
     voice: str,
@@ -150,7 +150,7 @@ def _run_accuracy(
 
             # Generate WAV
             start = time.perf_counter()
-            audio_tensor = model.generate_audio(voice_state, text)
+            audio_tensor = model.speak(voice_state, text)
             gen_time_ms = (time.perf_counter() - start) * 1000
 
             if isinstance(audio_tensor, torch.Tensor):
@@ -365,7 +365,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     print()
 
     # Initialize model and STT engine
-    model = TTSModelWrapper()
+    model = PocketTTSInstance()
     voice_cache = VoiceStateCache(model)
 
     if not model.ensure_loaded(tts_model=tts_model):
