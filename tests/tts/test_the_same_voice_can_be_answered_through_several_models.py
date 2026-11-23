@@ -199,3 +199,41 @@ def test_the_models_asked_of_the_run_are_the_ones_named_for_a_benchmark(measured
 
     assert built.call_args.kwargs["models"] == ["english"]
     assert built.call_args.kwargs["allow_several"] is True
+
+
+def _measured_through(tts_model: str, levenshtein: float, wer: float) -> dict:
+    """One row as the measurement answers it, for one speech model."""
+    return {
+        "voice": "cosette",
+        "tts_model": tts_model,
+        "spoke": True,
+        "wav": "",
+        "stt_model": "base",
+        "category": "simple",
+        "text": "hello world",
+        "transcribed": "hello world",
+        "iteration": 1,
+        "duration_s": 0.01,
+        "gen_time_ms": 10.0,
+        "levenshtein": levenshtein,
+        "wer": wer,
+    }
+
+
+def test_two_speech_models_measured_are_not_blended_into_one_figure(capsys):
+    """Two speech models answering one voice keep their figures apart, so a person can tell them apart."""
+    rows = [
+        _measured_through("pocket_tts/english_2m_refl_2026-10", levenshtein=1.0, wer=0.0),
+        _measured_through("pocket_tts/english_7m_2026-10", levenshtein=0.5, wer=0.5),
+    ]
+
+    accuracy._print_summary(rows)
+    printed = capsys.readouterr().out
+
+    for key in ("pocket_tts/english_2m_refl_2026-10", "pocket_tts/english_7m_2026-10"):
+        assert any(key in line and line.strip().endswith(":") for line in printed.splitlines()), (
+            f"nothing was stated as the figures for {key}"
+        )
+    assert "lev=1.0000" in printed, "the model which was heard exactly is not stated as such"
+    assert "lev=0.5000" in printed, "the model which was heard wrongly is not stated as such"
+    assert "lev=0.7500" not in printed, "the two models were blended into one figure"

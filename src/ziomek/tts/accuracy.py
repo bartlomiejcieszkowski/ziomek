@@ -241,10 +241,11 @@ def _print_summary(results: list[dict[str, Any]]) -> None:
     print("TTS Accuracy Round-Trip Summary")
     print("=" * 80)
 
-    # Group by voice + model
+    # Group by speech model + voice + hearing model. The speech model leads the name because the
+    # figures for two speech models answering the same words are the whole reason to measure two.
     groups: dict[str, list[dict[str, Any]]] = {}
     for r in results:
-        key = f"{r['voice']}/{r['stt_model']}"
+        key = f"{r['tts_model']} -> {r['voice']}/{r['stt_model']}"
         groups.setdefault(key, []).append(r)
 
     for key in sorted(groups):
