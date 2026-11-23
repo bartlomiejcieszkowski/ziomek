@@ -29,7 +29,7 @@ from ziomek.logging import RequestIDMiddleware, get_log_buffer, setup_logging
 from ziomek.roster import build_roster, get_roster, quiet_check
 from ziomek.scheduler import keep_moving, register
 from ziomek.stt import STTEngine, STTState, stt_installed
-from ziomek.tts.engine import TTSModelWrapper
+from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.playback import AudioPlayer
 from ziomek.tts.voice import VoiceStateCache
 
@@ -44,7 +44,7 @@ _icon_path = Path(__file__).parent / "resources" / "favicon.svg"
 
 # Global state (initialized at startup)
 _startup_time: float = time.time()
-_tts_model: Optional[TTSModelWrapper] = None
+_tts_model: Optional[PocketTTSInstance] = None
 _voice_cache: Optional[VoiceStateCache] = None
 _audio_player: Optional[AudioPlayer] = None
 _state_machine: Optional[AvatarStateMachine] = None
@@ -155,7 +155,7 @@ def create_app(
     # Add request ID tracing middleware
     app.add_middleware(RequestIDMiddleware)
     # Initialize TTS model (lazy load on first endpoint call)
-    _tts_model = TTSModelWrapper()
+    _tts_model = PocketTTSInstance()
     _voice_cache = VoiceStateCache(_tts_model, settings.cache_dir)
     _audio_player = AudioPlayer(backend_name=settings.audio_backend)
     # Initialize avatar components

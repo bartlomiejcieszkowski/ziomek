@@ -23,7 +23,7 @@ from ziomek.tts.accuracy import (
     levenshtein_ratio,
     word_error_rate,
 )
-from ziomek.tts.engine import TTSModelWrapper
+from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.voice import VoiceStateCache
 
 logger = logging.getLogger(__name__)
@@ -69,11 +69,11 @@ class TestAccuracyMock:
     @pytest.fixture
     def mock_model(self):
         """Create a mock TTS model that generates silence."""
-        mock = MagicMock(spec=TTSModelWrapper)
+        mock = MagicMock(spec=PocketTTSInstance)
         mock.ready = True
         mock.sample_rate = 22050
         # Generate 0.1s of silence (2205 samples)
-        mock.generate_audio.return_value = np.zeros(2205, dtype=np.float32)
+        mock.speak.return_value = np.zeros(2205, dtype=np.float32)
         return mock
 
     @pytest.fixture
@@ -163,7 +163,7 @@ class TestAccuracyReal:
     @pytest.fixture
     def real_model(self):
         """Create and load a real TTS model."""
-        model = TTSModelWrapper()
+        model = PocketTTSInstance()
         if not model.ensure_loaded():
             pytest.skip("TTS model not loaded")
         return model

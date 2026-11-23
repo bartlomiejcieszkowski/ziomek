@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
-from ziomek.tts.engine import TTSModelWrapper
+from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.voice import VoiceStateCache
 
 
@@ -45,7 +45,7 @@ class TestBenchmarkMock:
                 "ERROR",
             ]
 
-            # Create a mock TTSModelWrapper with a ready model
+            # Create a mock PocketTTSInstance with a ready model
             mock_model = MagicMock()
             mock_model.ready = True
             mock_model.sample_rate = 24000
@@ -56,9 +56,9 @@ class TestBenchmarkMock:
                 time.sleep(0.01)  # Simulate 10ms generation time
                 return mock_audio_np
 
-            mock_model.generate_audio.side_effect = generate_with_delay
+            mock_model.speak.side_effect = generate_with_delay
 
-            with patch("ziomek.tts.benchmark.TTSModelWrapper", return_value=mock_model):
+            with patch("ziomek.tts.benchmark.PocketTTSInstance", return_value=mock_model):
                 try:
                     main()
                 except SystemExit:
@@ -84,7 +84,7 @@ class TestBenchmarkMock:
         mock_model.sample_rate = 24000
         # Return a real numpy array (longer sine wave for longer text)
         mock_audio_np = np.sin(np.linspace(0, 10, 72000)).astype(np.float32)
-        mock_model.generate_audio.return_value = mock_audio_np
+        mock_model.speak.return_value = mock_audio_np
 
         voice_cache = MagicMock()
         voice_cache.load_voice.return_value = {"prompt": "cosette"}
@@ -137,7 +137,7 @@ class TestBenchmarkReal:
         """Benchmark generates actual WAV from real TTS model."""
         from ziomek.tts.benchmark import _run_benchmark
 
-        model = TTSModelWrapper()
+        model = PocketTTSInstance()
         assert not model.ready, "Model should start unloaded"
 
         # Load the model
@@ -166,7 +166,7 @@ class TestBenchmarkReal:
             output_dir = Path(tmpdir) / "wav"
             output_dir.mkdir()
 
-            model = TTSModelWrapper()
+            model = PocketTTSInstance()
             model.load()
             voice_cache = VoiceStateCache(model)
 

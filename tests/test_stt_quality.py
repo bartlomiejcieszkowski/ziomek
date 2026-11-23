@@ -239,18 +239,18 @@ class TestBenchmarkReal:
 
     def test_benchmark_real_generation(self, real_stt_engine, tmp_path):
         """Generate WAV from TTS, transcribe via STT, verify metrics."""
-        from ziomek.tts.engine import TTSModelWrapper
+        from ziomek.tts.engines.pocket_tts import PocketTTSInstance
         from ziomek.tts.voice import VoiceStateCache
 
         texts = [(n, t) for n, t in SAMPLE_TEXTS if n == "simple"]
 
         # Generate WAV from TTS
-        model = TTSModelWrapper()
+        model = PocketTTSInstance()
         model.load()
         cache = VoiceStateCache(model)
         voice_state = cache.load_voice("cosette")
         start = time.time()
-        audio_tensor = model.generate_audio(voice_state, texts[0][1])
+        audio_tensor = model.speak(voice_state, texts[0][1])
         gen_time = (time.time() - start) * 1000
 
         # Convert tensor to WAV
@@ -278,7 +278,7 @@ class TestBenchmarkReal:
 
     def test_benchmark_across_models(self, tmp_path):
         """Test with different STT models."""
-        from ziomek.tts.engine import TTSModelWrapper
+        from ziomek.tts.engines.pocket_tts import PocketTTSInstance
         from ziomek.tts.voice import VoiceStateCache
 
         texts = [(n, t) for n, t in SAMPLE_TEXTS if n == "simple"]
@@ -291,11 +291,11 @@ class TestBenchmarkReal:
             )
 
             # Generate WAV
-            tts_model = TTSModelWrapper()
+            tts_model = PocketTTSInstance()
             tts_model.load()
             tts_cache = VoiceStateCache(tts_model)
             tts_voice = tts_cache.load_voice("cosette")
-            audio_tensor = tts_model.generate_audio(tts_voice, texts[0][1])
+            audio_tensor = tts_model.speak(tts_voice, texts[0][1])
             audio_np = audio_tensor.detach().cpu().numpy()
             if audio_np.dtype == np.float32:
                 audio_np = (audio_np * 32767).astype(np.int16)
@@ -312,17 +312,17 @@ class TestBenchmarkReal:
 
     def test_benchmark_wav_output(self, real_stt_engine, tmp_path):
         """WAV files are created with correct format."""
-        from ziomek.tts.engine import TTSModelWrapper
+        from ziomek.tts.engines.pocket_tts import PocketTTSInstance
         from ziomek.tts.voice import VoiceStateCache
 
         texts = [(n, t) for n, t in SAMPLE_TEXTS if n == "simple"]
 
         # Generate WAV from TTS
-        model = TTSModelWrapper()
+        model = PocketTTSInstance()
         model.load()
         cache = VoiceStateCache(model)
         voice_state = cache.load_voice("cosette")
-        audio_tensor = model.generate_audio(voice_state, texts[0][1])
+        audio_tensor = model.speak(voice_state, texts[0][1])
         audio_np = audio_tensor.detach().cpu().numpy()
         if audio_np.dtype == np.float32:
             audio_np = (audio_np * 32767).astype(np.int16)

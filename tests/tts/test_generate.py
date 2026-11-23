@@ -7,14 +7,14 @@ import pytest
 import scipy.io.wavfile as wavfile
 import torch  # type: ignore[import-untyped]
 
-from ziomek.tts.engine import TTSModelWrapper
+from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.generate import generate_wav
 from ziomek.tts.voice import VoiceStateCache
 
 
 def test_generate_raises_when_not_ready():
     """Verify generate_wav raises when model not ready."""
-    model = MagicMock(spec=TTSModelWrapper)
+    model = MagicMock(spec=PocketTTSInstance)
     model.ready = False
     voice_cache = VoiceStateCache(model)
     with pytest.raises(RuntimeError, match="not loaded"):
@@ -23,12 +23,12 @@ def test_generate_raises_when_not_ready():
 
 def test_generate_returns_valid_wav():
     """Verify generate_wav returns valid base64 WAV data."""
-    model = MagicMock(spec=TTSModelWrapper)
+    model = MagicMock(spec=PocketTTSInstance)
     model.ready = True
     model.sample_rate = 24000
     mock_audio = torch.zeros(24000)  # 1 second of silence
 
-    with patch.object(model, "generate_audio", return_value=mock_audio):
+    with patch.object(model, "speak", return_value=mock_audio):
         voice_cache = VoiceStateCache(model)
         voice_cache.load_voice = MagicMock(return_value={})
         audio_b64, duration, sr = generate_wav(model, voice_cache, "test")

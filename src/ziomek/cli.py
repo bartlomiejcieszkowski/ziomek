@@ -13,7 +13,7 @@ from importlib.metadata import version as get_version
 
 from ziomek.server import run_server
 from ziomek.stt import stt_installed
-from ziomek.tts.model_names import name_without_engine
+from ziomek.tts.engines import model_name_known_here
 
 
 def serve_cmd(args):
@@ -43,24 +43,28 @@ def serve_cmd(args):
 
 
 def list_tts_models_cmd(args):
-    """Print each model the engines here would accept, stated as engine/model."""
-    from ziomek.tts.model_names import model_choices
+    """Print each model the families here would accept, stated as engine/model."""
+    from ziomek.tts.engines import families
 
-    choices = model_choices()
-    if not choices:
+    pairs = [(family.engine, name) for family in families() for name in family.models()]
+    if not pairs:
         print("no TTS engine answers any model")
         return
-    for engine, name in choices:
+    for engine, name in pairs:
         print(f"{engine}/{name}")
 
 
 def list_voices_cmd(args):
-    """Print each voice a participant can be given, stated as voice@engine."""
-    from ziomek.tts.model_names import ENGINE
-    from ziomek.tts.voices import VOICES
+    """Print each voice a participant can be given, stated as voice@engine.
 
-    for voice in VOICES:
-        print(f"{voice}@{ENGINE}")
+    What can be spoken is answered by the engine that would speak it, so nothing here holds a list of
+    voices; a family that is not installed answers none.
+    """
+    from ziomek.tts.engines import installed_families
+
+    for family in installed_families():
+        for name in family.voices():
+            print(f"{name}@{family.engine}")
 
 
 def scaffold_cmd(args):
@@ -441,7 +445,7 @@ def main():
     # `--list-tts-models` is taken as it was printed, and a word naming another engine stops here.
     if args.tts_model:
         try:
-            args.tts_model = name_without_engine(args.tts_model)
+            args.tts_model = model_name_known_here(args.tts_model)
         except ValueError as exc:
             parser.error(str(exc))
 

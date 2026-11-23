@@ -23,7 +23,7 @@ import numpy as np  # type: ignore[import-untyped]
 import scipy.io.wavfile as wavfile  # type: ignore[import-untyped]
 import torch  # type: ignore[import-untyped]
 
-from ziomek.tts.engine import TTSModelWrapper
+from ziomek.tts.engines.pocket_tts import PocketTTSInstance
 from ziomek.tts.voice import VoiceStateCache
 
 logger = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ SAMPLE_TEXTS = [
 
 
 def _run_benchmark(
-    model: TTSModelWrapper,
+    model: PocketTTSInstance,
     voice_cache: VoiceStateCache,
     voice: str,
     texts: list[str],
@@ -55,7 +55,7 @@ def _run_benchmark(
                 logger.warning("Model not ready, skipping")
                 continue
 
-            audio_tensor = model.generate_audio(voice_state, text)
+            audio_tensor = model.speak(voice_state, text)
             if isinstance(audio_tensor, torch.Tensor):  # noqa: F821
                 audio_np = audio_tensor.detach().cpu().numpy()
             else:
@@ -139,7 +139,7 @@ def main() -> None:
     logging.basicConfig(level=getattr(logging, args.log_level, logging.INFO), format="%(message)s")
 
     # Initialize model
-    model = TTSModelWrapper()
+    model = PocketTTSInstance()
     voice_cache = VoiceStateCache(model)
 
     print(f"Benchmarking voices: {', '.join(args.voices)}")

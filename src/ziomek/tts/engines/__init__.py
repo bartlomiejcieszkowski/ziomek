@@ -1,0 +1,133 @@
+"""ziomek speech engines — the calls a speech family answers, so a run can hold more than one.
+
+A family is the install: it states the word it is known by, whether it is present, the voices it can
+ever speak, the models it can be asked for and what those models speak. An instance is one loaded
+model of a family: it answers whether it can speak now, why not when it cannot, its rate, a voice
+state of its own, and audio for text spoken in that state.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+# The words an instance answers for what it is doing. `ready` alone was not enough: `false` would
+# cover both "the weights are still coming up and this will speak soon" and "this one can never be
+# here", which ask different things of whoever asked.
+READY = "ready"
+LOADING = "loading"
+NOT_INSTALLED = "not_installed"
+FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class Voice:
+    """One voice a run can be heard with, stated by the instance that answers it.
+
+    Held as a thing rather than a string so no reader builds a name by hand: the flat list an API or
+    a page reads is built from these, and it is the run that decides whether a name needs the engine
+    and model after it.
+    """
+
+    name: str
+    engine: str
+    model: str | None
+
+    @property
+    def full_name(self) -> str:
+        """The name as it can be written for any run, with the instance that answers it stated."""
+        if self.model is None:
+            return f"{self.name}@{self.engine}"
+        return f"{self.name}@{self.engine}/{self.model}"
+
+    def spoken_as(self, several_instances: bool) -> str:
+        """The name to show or store: plain while one instance speaks, full when several do."""
+        return self.full_name if several_instances else self.name
+
+
+class SpeechInstance(Protocol):
+    """One loaded model of a family, as a run holds it."""
+
+    engine: str
+    model_name: str | None
+    key: str
+    state: str
+    detail: str
+    sample_rate: int
+
+    @property
+    def ready(self) -> bool:
+        """Whether this instance can be spoken with now."""
+        ...
+
+    def voices(self) -> list[Voice]:
+        """The voices this instance answers, each naming the instance that speaks it."""
+        ...
+
+    def voice_state(self, voice: str) -> Any:
+        """What this instance needs in hand to speak in one of its voices."""
+        ...
+
+    def speak(self, state: Any, text: str) -> Any:
+        """Audio for text spoken in a voice state of this instance's own."""
+        ...
+
+
+class SpeechFamily(Protocol):
+    """A speech family as the run asks it: the install, its voices, its models, and a loaded model."""
+
+    engine: str
+
+    def installed(self) -> bool:
+        """Whether the package this family is built on is present in this environment."""
+        ...
+
+    def voices(self) -> list[str]:
+        """Every voice this family can ever speak, read from the family itself, not copied here."""
+        ...
+
+    def models(self) -> list[str]:
+        """The models this family can be asked for, in the order the family holds them."""
+        ...
+
+    def languages(self, model: str | None) -> list[str]:
+        """The languages a model of this family speaks."""
+        ...
+
+    def load(self, model: str | None) -> SpeechInstance:
+        """One loaded instance of this family, asked for by model name or left to the family."""
+        ...
+
+
+def families() -> list[SpeechFamily]:
+    """Every speech family this app knows, in the order it would ask them."""
+    from ziomek.tts.engines.pocket_tts import FAMILY
+
+    return [FAMILY]
+
+
+def family_named(word: str) -> SpeechFamily | None:
+    """The family known by this word, or None when no family here answers to it."""
+    for family in families():
+        if family.engine == word:
+            return family
+    return None
+
+
+def installed_families() -> list[SpeechFamily]:
+    """The families this environment could actually speak with, if asked."""
+    return [family for family in families() if family.installed()]
+
+
+def model_name_known_here(value: str) -> str:
+    """The name a family here knows for a model written as `engine/model`, or as a plain name.
+
+    The word before the slash states which family is asked, so one list can hold models of more than
+    one family. A word no family here answers names no model, and says so.
+    """
+    engine, _, rest = value.partition("/")
+    if not rest:
+        return value
+    if family_named(engine) is None:
+        raise ValueError(f"{engine} names an engine this app does not answer, so {value} names no model")
+    return rest

@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, field_validator, model_validator
 
-from ziomek.tts.model_names import name_without_engine
+from ziomek.tts.engines import model_name_known_here
 
 
 class Settings(BaseModel):
@@ -53,7 +53,7 @@ class Settings(BaseModel):
     @field_validator("tts_model", mode="before")
     def model_as_the_engine_knows_it(cls, value):
         """A model written as `engine/model` reads as the name the engine knows; another engine is refused."""
-        return value if value is None else name_without_engine(value)
+        return value if value is None else model_name_known_here(value)
 
     @model_validator(mode="after")
     def one_model_answered(self):

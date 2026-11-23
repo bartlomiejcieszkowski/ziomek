@@ -1,6 +1,6 @@
 """The voices a participant can be given, and the rule for reading a name that states more."""
 
-from ziomek.tts.model_names import ENGINE
+from ziomek.tts.engines.pocket_tts import ENGINE
 
 # The names PocketTTS knows. The API, the MCP resource and the roster all read this one list,
 # so the count cannot drift apart between them. A name given to a participant may also be written
