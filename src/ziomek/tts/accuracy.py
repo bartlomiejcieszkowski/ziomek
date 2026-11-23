@@ -30,22 +30,55 @@ from ziomek.tts.speech import build_speech
 logger = logging.getLogger(__name__)
 
 # Default text categories
-SAMPLE_TEXTS: list[tuple[str, str]] = [
-    ("simple", "Hello, how are you today?"),
-    ("complex", "The quick brown fox jumps over the lazy dog."),
-    ("names", "My name is Ziomek and I am a humanize AI project."),
-    ("numbers", "The year is 2026 and the temperature is 23.5 degrees."),
-    (
-        "technical",
-        "The API endpoint is /api/tts/synthesize with content type application/json.",
-    ),
+# Each line states where its words came from, because a figure that cannot be traced to the words
+# it was measured over is worth little. A line written here states nothing as its source.
+SAMPLE_TEXTS: list[tuple[str, str, str]] = [
+    ("simple", "Hello, how are you today?", ""),
+    ("complex", "The quick brown fox jumps over the lazy dog.", ""),
+    ("names", "My name is Ziomek and I am a humanize AI project.", ""),
+    ("numbers", "The year is 2026 and the temperature is 23.5 degrees.", ""),
+    ("technical", "The API endpoint is /api/tts/synthesize with content type application/json.", ""),
     (
         "long",
         "Ziomek is a humanize AI project that combines text-to-speech, "
         "speech-to-text, and avatar rendering into a single local-first "
         "application. It is designed to be fully offline and privacy-friendly.",
+        "",
+    ),
+    (
+        "long",
+        # Public domain, read through the mirror gutenberg.pglaf.org because gutenberg.org answers
+        # 503. This is the longest line here on purpose: at one minute forty-five seconds of speech
+        # it passes the first window a listener works in.
+        "It was thus that she opened her prison and escaped--escaped in the spirit: at least so it "
+        "seems to me, ere my meditation closes. That she escapes in the body--I cannot perceive "
+        "that. She struck, by chance, the switch that released the door, and the rush of foul air "
+        "on her skin, the loud throbbing whispers in her ears, told her that she was facing the "
+        "tunnel again, and that tremendous platform on which she had seen men fighting. They were "
+        "not fighting now. Only the whispers remained, and the little whimpering groans. They were "
+        "dying by hundreds out in the dark. She burst into tears. Tears answered her. They wept for "
+        "humanity, those two, not for themselves. They could not bear that this should be the end. "
+        "Ere silence was completed their hearts were opened, and they knew what had been important "
+        "on the earth. Man, the flower of all flesh, the noblest of all creatures visible, man who "
+        "had once made god in his image, and had mirrored his strength on the constellations, "
+        "beautiful naked man was dying, strangled in the garments that he had woven. Century after "
+        "century had he toiled, and here was his reward. Truly the garment had seemed heavenly at "
+        "first, shot with the colours of culture, sewn with the threads of self-denial. And "
+        "heavenly it had been so long as it was a garment and no more, so long as man could shed it "
+        "at will and live by the essence that is his soul, and the essence, equally divine, that is "
+        "his body. The sin against the body--it was for that they wept in chief; the centuries of "
+        "wrong against the muscles and the nerves, and those five portals by which we can alone "
+        "apprehend--glozing it over with talk of evolution, until the body was white pap, the home "
+        "of ideas as colourless, last sloshy stirrings of a spirit that had grasped the stars.",
+        'E. M. Forster, "The Machine Stops" (1909), Part II; Project Gutenberg ebook 72890',
     ),
 ]
+
+# How many times each line is spoken for one figure. Measured: the same model answering the same
+# sentence once gave lev 0.8367 (heard back as "Mick") and 0.9020 (heard back as "Zayamik") on two
+# runs, while the gap between two Pocket TTS models on that sentence was 0.96 against 0.90. One take
+# is therefore worth less than the difference a person is here to read, so each line is taken again.
+SAMPLES_PER_LINE: int = 3
 
 # Default STT models
 DEFAULT_MODELS: list[str] = [
@@ -138,6 +171,7 @@ def _spoken_nothing(instance: SpeechInstance, voice: str) -> dict[str, Any]:
         "stt_model": "",
         "category": "",
         "text": "",
+        "source": "",
         "transcribed": "",
         "iteration": 0,
         "duration_s": 0.0,
@@ -153,14 +187,14 @@ def _run_accuracy(
     stt_engine,
     voice: str,
     stt_model: str,
-    categories: list[tuple[str, str]],
+    categories: list[tuple[str, str, str]],
     iterations: int,
     output_dir: str | None = None,
 ) -> list[dict[str, Any]]:
     """Run accuracy test for a single voice and STT model across categories."""
     results: list[dict[str, Any]] = []
 
-    for cat_name, text in categories:
+    for cat_name, text, source in categories:
         for i in range(iterations):
             voice_state = voice_cache.load_voice(voice)
 
@@ -213,6 +247,7 @@ def _run_accuracy(
                     "stt_model": stt_model,
                     "category": cat_name,
                     "text": text,
+                    "source": source,
                     "transcribed": transcribed,
                     "iteration": i + 1,
                     "duration_s": round(duration, 3),
@@ -319,8 +354,8 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         parser.add_argument(
             "--iterations",
             type=int,
-            default=1,
-            help="Iterations per category per voice",
+            default=SAMPLES_PER_LINE,
+            help=f"Samples per category per voice (default: {SAMPLES_PER_LINE})",
         )
         parser.add_argument(
             "--output",
@@ -369,7 +404,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         if categories is None:
             categories = ["simple", "complex", "names", "numbers", "technical", "long"]
         if iterations is None:
-            iterations = 1
+            iterations = SAMPLES_PER_LINE
 
     logging.basicConfig(
         level=getattr(logging, log_level, logging.INFO),
@@ -378,7 +413,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
 
     # Filter categories
     cat_names = set(categories)
-    filtered_texts = [(n, t) for n, t in SAMPLE_TEXTS if n in cat_names]
+    filtered_texts = [(n, t, s) for n, t, s in SAMPLE_TEXTS if n in cat_names]
 
     from ziomek.config import named_tts_models
 
@@ -464,6 +499,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         "stt_model",
         "category",
         "text",
+        "source",
         "transcribed",
         "iteration",
         "duration_s",

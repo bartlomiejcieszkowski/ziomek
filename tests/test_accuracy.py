@@ -121,7 +121,7 @@ class TestAccuracyMock:
 
     def test_accuracy_long_text_handling(self, mock_model, mock_stt):
         """Long text categories are processed without error."""
-        long_texts = [(n, t) for n, t in SAMPLE_TEXTS if n == "long"]
+        long_texts = [(n, t, s) for n, t, s in SAMPLE_TEXTS if n == "long"]
         results = _run_accuracy(
             mock_model,
             MagicMock(),
@@ -131,7 +131,7 @@ class TestAccuracyMock:
             long_texts,
             1,
         )
-        assert len(results) == 1
+        assert len(results) == len(long_texts), "a long line was measured or dropped silently"
         assert results[0]["category"] == "long"
 
     def test_accuracy_print_summary(self, mock_model, mock_stt, capsys):
@@ -176,7 +176,7 @@ class TestAccuracyReal:
 
     def test_accuracy_real_generation(self, real_model, real_voice_cache, tmp_path):
         """Generate WAV from TTS, mock transcription, verify metrics."""
-        texts = [(n, t) for n, t in SAMPLE_TEXTS if n == "simple"]
+        texts = [(n, t, s) for n, t, s in SAMPLE_TEXTS if n == "simple"]
 
         # Mock STT to return the original text (perfect transcription)
         mock_stt = MagicMock()
@@ -215,7 +215,7 @@ class TestAccuracyReal:
 
     def test_accuracy_across_voices(self, real_model, tmp_path):
         """Test with different voices."""
-        texts = [(n, t) for n, t in SAMPLE_TEXTS if n == "simple"]
+        texts = [(n, t, s) for n, t, s in SAMPLE_TEXTS if n == "simple"]
         voices = ["cosette", "default"]
 
         for voice in voices:
@@ -245,7 +245,7 @@ class TestAccuracyReal:
 
     def test_accuracy_wav_output(self, real_model, real_voice_cache, tmp_path):
         """WAV files are created with correct format."""
-        texts = [(n, t) for n, t in SAMPLE_TEXTS if n == "simple"]
+        texts = [(n, t, s) for n, t, s in SAMPLE_TEXTS if n == "simple"]
 
         mock_stt = MagicMock()
         from ziomek.stt import STTResult
