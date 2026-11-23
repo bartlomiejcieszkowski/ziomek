@@ -120,3 +120,46 @@ class TestMcpReadResources:
             assert data["stt_model"] == "tiny.en"
             # The level a process runs at is not a settings field, so the config does not name it.
             assert "log_level" not in data
+
+
+def test_a_client_reading_voices_while_a_run_is_held_is_told_which_model_speaks_each_name():
+    """A client asking what can be spoken reads the same answer a page does, model by model."""
+    from ziomek.tts.engines import Voice
+    from ziomek.tts.speech import Speech
+
+    class _Held:
+        def __init__(self, model: str) -> None:
+            self.engine = "pocket_tts"
+            self.model_name: str | None = model
+            self.state = "ready"
+            self.detail = ""
+            self.sample_rate = 24000
+            self.key = f"{self.engine}/{model}"
+            self.ready = True
+
+        def voices(self) -> list[Voice]:
+            return [Voice(name="cosette", engine=self.engine, model=self.model_name)]
+
+        def voice_state(self, voice: str) -> dict:
+            return {}
+
+        def speak(self, state, text: str) -> None:
+            return None
+
+        def load(self, model: str | None = None, model_path: str | None = None) -> None:
+            raise RuntimeError("no weights were read here")
+
+    held = [_Held("english_2m_refl_2026-10"), _Held("english_18m_2026-10")]
+    with patch("ziomek.server._speech", Speech(held)):
+        result = asyncio.run(
+            mcp_resources_module._on_read_resource(None, ReadResourceRequestParams(uri="voices://"))
+        )
+    data = json.loads(result.contents[0].text)
+    assert data["voices"] == [
+        "cosette@pocket_tts/english_2m_refl_2026-10",
+        "cosette@pocket_tts/english_18m_2026-10",
+    ], "a client was given names without the model that speaks them"
+    assert [entry["model"] for entry in data["instances"]] == [
+        "english_2m_refl_2026-10",
+        "english_18m_2026-10",
+    ], "a model the run holds was not stated to the client"

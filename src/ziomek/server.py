@@ -129,7 +129,7 @@ def create_app(
         if open_browser:
             open_view_page(settings)
         # Participants are dropped when they stay quiet, so this runs on the loop.
-        asyncio.create_task(quiet_check(build_roster(settings), settings.roster_check_interval))
+        asyncio.create_task(quiet_check(build_roster(settings, _speech), settings.roster_check_interval))
         # A period named for a face ends when its time is spent, so the run that spends it runs here.
         asyncio.create_task(keep_moving(settings.state_machine_run_interval))
         yield

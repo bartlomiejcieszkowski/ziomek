@@ -70,6 +70,32 @@ class Speech:
         """Whether anything this run holds can be spoken with."""
         return bool(self.ready_instances)
 
+    def _several_models_held(self) -> bool:
+        """Whether a voice has to name its model to be answered here."""
+        return len(self.instances) > 1
+
+    def voices(self) -> list[str]:
+        """Every voice this run can be heard with, each written the way it has to be written here.
+
+        A name is written on its own while one model is held, and carries the model as soon as more
+        than one is, because the same voice word can then mean two different speakers. A model a run
+        could not be given answers no voice, so it adds nothing to this list.
+        """
+        several = self._several_models_held()
+        return [voice.spoken_as(several) for instance in self.instances for voice in instance.voices()]
+
+    @property
+    def default(self) -> str:
+        """The name a voice written on its own is answered by: the first model this run holds.
+
+        The first model held rather than the first one up, because whoever picks a voice does so before
+        any weights are read, and an empty answer would leave a page with nothing to show it.
+        """
+        for instance in self.instances:
+            for voice in instance.voices():
+                return voice.spoken_as(self._several_models_held())
+        return ""
+
     def cache_of(self, instance: SpeechInstance) -> Any:
         """The voice states belonging to one model, kept apart from every other model's.
 

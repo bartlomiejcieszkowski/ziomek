@@ -8,8 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ziomek.tts.engines import SpeechInstance
-from ziomek.tts.voices import DEFAULT_VOICE, VOICES
+from ziomek.tts.engines import SpeechInstance, voice_words
 
 router = APIRouter(prefix="/api/tts", tags=["TTS"])
 
@@ -56,17 +55,54 @@ async def tts_status() -> dict:
         }
         for instance in held
     ]
-    return {"ready": bool(_speech and _speech.ready), "instances": entries, "voices": list(VOICES)}
+    return {
+        "ready": bool(_speech and _speech.ready),
+        "instances": entries,
+        "voices": _speech.voices() if _speech is not None else [],
+    }
+
+
+def what_can_be_spoken() -> dict:
+    """What can be spoken here: every name, the one a voice written on its own reaches, and per model.
+
+    The pages and the tools read this one answer, so a caller finding a model unavailable reads the same
+    words a page does, and nothing outside a family or a run holds a voice word.
+    """
+    from ziomek.server import _speech
+
+    if _speech is None:
+        # No run was built here, so nothing can be spoken yet. The names the engines here answer for
+        # their default model are still stated, since that is what a command prints before any weights
+        # are read; which of them a voice written on its own would reach is left unstated, because no
+        # model has been chosen to speak it.
+        return {"voices": voice_words(), "default": "", "instances": []}
+    return {
+        "voices": _speech.voices(),
+        "default": _speech.default,
+        "instances": [
+            {
+                "engine": instance.engine,
+                "model": instance.model_name,
+                "state": instance.state,
+                "ready": instance.ready,
+                "detail": instance.detail,
+                # The voice words alone, since the model that speaks them is stated by the entry they
+                # are under; the flat list above is where a caller writes a name from.
+                "voices": [voice.name for voice in instance.voices()],
+            }
+            for instance in _speech.instances
+        ],
+    }
 
 
 @router.get(
     "/voices",
-    summary="List available voices",
-    description="Return the full list of available PocketTTS voices and the default.",
+    summary="List the voices this run can speak with",
+    description="Every voice name this run answers, the one a voice written on its own reaches, and which model speaks what.",
 )
 async def list_voices() -> dict:
-    """List available voices."""
-    return {"voices": list(VOICES), "default": DEFAULT_VOICE}
+    """List what can be spoken with the models this run holds."""
+    return what_can_be_spoken()
 
 
 @router.post(

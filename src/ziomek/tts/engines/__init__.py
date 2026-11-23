@@ -135,6 +135,16 @@ def installed_families() -> list[SpeechFamily]:
     return [family for family in families() if family.installed()]
 
 
+def voice_words() -> list[str]:
+    """Every voice the families here can speak, named by the voice alone.
+
+    This is the answer for a caller that holds no run to ask — a roster built on its own, or a command
+    printed before anything is loaded. A run that exists answers its own names through `Speech`, which
+    states the model as soon as more than one is held.
+    """
+    return [name for family in installed_families() for name in family.voices()]
+
+
 def model_name_known_here(value: str) -> str:
     """The name a family here knows for a model written as `engine/model`, or as a plain name.
 
