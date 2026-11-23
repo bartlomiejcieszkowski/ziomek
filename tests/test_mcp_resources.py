@@ -151,9 +151,7 @@ def test_a_client_reading_voices_while_a_run_is_held_is_told_which_model_speaks_
 
     held = [_Held("english_2m_refl_2026-10"), _Held("english_18m_2026-10")]
     with patch("ziomek.server._speech", Speech(held)):
-        result = asyncio.run(
-            mcp_resources_module._on_read_resource(None, ReadResourceRequestParams(uri="voices://"))
-        )
+        result = asyncio.run(mcp_resources_module._on_read_resource(None, ReadResourceRequestParams(uri="voices://")))
     data = json.loads(result.contents[0].text)
     assert data["voices"] == [
         "cosette@pocket_tts/english_2m_refl_2026-10",
