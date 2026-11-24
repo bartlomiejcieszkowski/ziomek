@@ -152,6 +152,43 @@ class TestAccuracyMock:
         assert "TTS Accuracy" in captured.out
         assert "cosette/tiny" in captured.out
 
+    def test_a_category_holding_several_lines_states_a_figure_for_each_line(self, capsys):
+        """Two different lines measured under one category name are not blended into one figure.
+
+        The two `long` lines are 61 and 322 words, so blending them hides that the short one was
+        heard whole while the long one lost its end, which is the whole reason they are both here.
+        """
+        first = "The machine hummed, and the world was quiet."[:200]
+        second = "Words went on for far longer than the first line, past its end."[:200]
+
+        def row(text: str, levenshtein: float) -> dict[str, object]:
+            return {
+                "category": "long",
+                "text": text,
+                "source": "",
+                "tts_model": "english_2m_refl_2026-10",
+                "voice": "alba",
+                "stt_model": "tiny",
+                "levenshtein": levenshtein,
+                "wer": 1.0 - levenshtein,
+            }
+
+        # The `overall` row is a grand mean across the group and is allowed to blend; a second
+        # category is here so its figure cannot land on the blended `long` figure by chance.
+        rows = [row(first, 0.9289), row(second, 0.9622), row("Valjean, Fantine, Cosette", 0.5000)]
+        rows[-1]["category"] = "names"
+
+        from ziomek.tts.accuracy import _print_summary
+
+        _print_summary(rows)
+        printed = capsys.readouterr().out
+
+        assert "0.9289" in printed, "the short line's own figure was not printed"
+        assert "0.9622" in printed, "the long line's own figure was not printed"
+        assert "0.9456" not in printed, "the two lines were blended into their mean"
+        assert first[:20] in printed, "a reader cannot tell which figure was the short line"
+        assert second[:20] in printed, "a reader cannot tell which figure was the long line"
+
 
 class TestAccuracyReal:
     """Real tests — actual TTS generation with mocked STT transcription.
