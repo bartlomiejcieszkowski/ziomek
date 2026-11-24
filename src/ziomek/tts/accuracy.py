@@ -294,15 +294,26 @@ def _print_summary(results: list[dict[str, Any]]) -> None:
 
         for cat in cats:
             cat_results = [r for r in group if r["category"] == cat]
-            cat_levs = [r["levenshtein"] for r in cat_results]
-            cat_wers = [r["wer"] for r in cat_results]
-            cat_text = cat_results[0]["text"] if cat_results else ""
-            display_text = cat_text[:80] + "..." if len(cat_text) > 80 else cat_text
-            print(
-                f"      {cat:12s}  lev={statistics.mean(cat_levs):.4f}  "
-                f"wer={statistics.mean(cat_wers):.4f}  ({len(cat_results)} samples)\n"
-                f"      {'text:':12s} {display_text}"
-            )
+            # A category can hold more than one line (the `long` one holds a 61-word line and a
+            # 322-word line), and their figures are the point of measuring both, so each line here
+            # keeps its own figure instead of joining its category's mean. Lines are taken in the
+            # order they were run, so the first printed is the first spoken.
+            texts: list[str] = []
+            for r in cat_results:
+                if r["text"] not in texts:
+                    texts.append(r["text"])
+            several = len(texts) > 1
+            for index, text in enumerate(texts, start=1):
+                line_results = [r for r in cat_results if r["text"] == text]
+                line_levs = [r["levenshtein"] for r in line_results]
+                line_wers = [r["wer"] for r in line_results]
+                label = f"{cat} {index}" if several else cat
+                display_text = text[:80] + "..." if len(text) > 80 else text
+                print(
+                    f"      {label:12s}  lev={statistics.mean(line_levs):.4f}  "
+                    f"wer={statistics.mean(line_wers):.4f}  ({len(line_results)} samples)\n"
+                    f"      {'text:':12s} {display_text}"
+                )
 
         print(f"      {'overall':12s}  lev={statistics.mean(levs):.4f}  wer={statistics.mean(wers):.4f}")
 
