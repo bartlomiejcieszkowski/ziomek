@@ -208,6 +208,8 @@ class Settings(BaseModel):
 # The models the engines are asked for by name (a smaller English one, for instance), several at
 # once separated by commas. `ziomek --list-tts-models` prints the names an engine answers.
 # tts_model:
+# The voice a participant starts with while nothing else states one and no one else wears it; a name
+# here which the run cannot speak is left out. `ziomek --list-voices` prints what can be spoken.
 # voice: default
 # cache_dir:
 # host: localhost

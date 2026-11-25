@@ -114,6 +114,7 @@ def test_get_roster_uses_the_configured_words():
         roster_words = ["compiling"]
         roster_avatar = "single-frame"
         roster_quiet_for = 3000
+        voice = "default"
 
     import ziomek.roster as module
 
@@ -165,6 +166,47 @@ def test_a_rejoining_name_keeps_the_voice_it_was_given():
 
     # The other voice is free, but the pair remembered for this name decides.
     assert roster.join(first.name).voice == first.voice
+
+
+def test_the_voice_a_call_is_told_about_is_the_one_the_first_name_starts_with():
+    roster = Roster(name_lists={"male": ["Adam"]}, voices=["marius", "cosette"], default_voice="cosette")
+
+    assert roster.join().voice == "cosette", "the voice the call was told about was not the first one worn"
+
+
+def test_a_voice_already_worn_is_not_the_one_a_second_name_starts_with():
+    roster = Roster(name_lists={"male": ["Adam", "Bob"]}, voices=["cosette", "marius"], default_voice="cosette")
+
+    first = roster.join()
+    second = roster.join()
+
+    assert first.voice == "cosette"
+    assert second.voice == "marius", "two names started with the same voice"
+
+
+def test_a_starting_voice_the_call_cannot_speak_is_left_out_and_a_voice_is_drawn():
+    roster = Roster(name_lists={"male": ["Adam"]}, voices=["cosette"], default_voice="not_a_voice")
+
+    assert roster.join().voice == "cosette"
+
+
+def test_the_starting_voice_a_call_is_configured_with_reaches_the_names():
+    class settings:
+        roster_pool = [("John", "", "")]
+        roster_words = []
+        roster_avatar = "single-frame"
+        roster_quiet_for = 3000
+        voice = "cosette"
+
+    import ziomek.roster as module
+
+    module._roster = None
+    roster = module.build_roster(settings())
+    # The voices a run answers come from its models, which is not what is being read here, so the set
+    # a name is drawn from is stated instead of depending on which models are installed here.
+    roster.voices = ["marius", "cosette"]
+
+    assert roster.join().voice == "cosette", "the configured voice never reached the roster"
 
 
 def test_a_face_is_not_put_on_two_names_while_another_face_is_free():

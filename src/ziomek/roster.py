@@ -145,12 +145,17 @@ class Roster:
         push_hook=None,
         changed=None,
         default_skin: str = "single-frame",
+        default_voice: str = "",
         name_lists: dict[str, list[str]] | None = None,
         voices: list[str] | None = None,
         skins: list[str] | None = None,
         speech=None,
     ) -> None:
         self.pool: list[tuple[str, str, str]] = list(pool or [])
+        # The voice a name starts with while nothing else states one and no one else wears it, which
+        # is the configured `voice`. A name here that the run cannot speak is ignored rather than
+        # refused, since which voices exist is answered by the models this call was given.
+        self.default_voice = default_voice
         # Used when an entry names no skin, which is the config default.
         self.default_skin = default_skin
         self.state_machine_factory = state_machine_factory
@@ -361,7 +366,12 @@ class Roster:
         remembered = self.assigned.get(first)
         if remembered and remembered[0]:
             return remembered[0]
-        return self._draw(self.voices, {p.voice for p in self.participants if p.voice})
+        worn = {p.voice for p in self.participants if p.voice}
+        # The configured voice is what a person set this run to hear, so the first name that asks for
+        # no voice of its own gets it, as long as the run can speak it and no other name is wearing it.
+        if self.default_voice and self.default_voice in self.voices and self.default_voice not in worn:
+            return self.default_voice
+        return self._draw(self.voices, worn)
 
     def _pick_skin(self, name: str) -> str | None:
         """Take the face stated for this name, otherwise the one remembered or drawn for it."""
@@ -443,6 +453,7 @@ def build_roster(settings, speech=None) -> Roster:
         push_hook=avatar_ws.notify_change,
         changed=roster_ws.tell_page,
         default_skin=settings.roster_avatar,
+        default_voice=settings.voice,
     )
     return _roster
 
