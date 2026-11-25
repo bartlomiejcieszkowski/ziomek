@@ -347,6 +347,20 @@ def test_scaffold_config_documents_the_roster_settings():
         os.unlink(path)
 
 
+def test_scaffold_config_says_which_voice_a_participant_starts_with():
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+        path = f.name
+    try:
+        content = Settings.scaffold_config(path).read_text()
+        assert "# voice:" in content
+        # The word `voice` on its own does not say what the setting decides, so the line has to state
+        # that this is the voice a name wears first, and what happens to a name the run cannot speak.
+        assert "starts with" in content
+        assert "cannot speak" in content
+    finally:
+        os.unlink(path)
+
+
 def test_the_check_interval_is_a_configured_knob():
     s = Settings()
     assert s.roster_check_interval == 1.0

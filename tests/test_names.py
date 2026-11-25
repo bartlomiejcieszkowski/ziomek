@@ -110,6 +110,7 @@ def test_get_roster_uses_the_lists_loaded_from_resources(tmp_path, monkeypatch):
         roster_words = []
         roster_avatar = "single-frame"
         roster_quiet_for = 3000
+        voice = "default"
 
     import ziomek.names as names_module
     import ziomek.roster as module
@@ -128,6 +129,7 @@ def test_a_bad_list_file_does_not_stop_the_roster_from_being_built(tmp_path, mon
         roster_words = []
         roster_avatar = "single-frame"
         roster_quiet_for = 3000
+        voice = "default"
 
     caplog.set_level(logging.ERROR)
     import ziomek.names as names_module
