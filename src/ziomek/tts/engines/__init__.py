@@ -117,9 +117,11 @@ class SpeechFamily(Protocol):
 
 def families() -> list[SpeechFamily]:
     """Every speech family this app knows, in the order it would ask them."""
+    from ziomek.tts.engines.kokoro_onnx import FAMILY as KOKORO_ONNX_FAMILY
     from ziomek.tts.engines.pocket_tts import FAMILY
 
-    return [FAMILY]
+    # The order is the order a run asks them in, so Pocket TTS keeps the place it has always had.
+    return [FAMILY, KOKORO_ONNX_FAMILY]
 
 
 def family_named(word: str) -> SpeechFamily | None:
