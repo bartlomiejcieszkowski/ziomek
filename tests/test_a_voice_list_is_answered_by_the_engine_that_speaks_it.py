@@ -95,6 +95,25 @@ def test_the_voice_list_a_page_reads_covers_every_model_the_run_holds(client):
     ], "a model the run holds was not stated with the voices it answers"
 
 
+def test_two_families_answer_every_voice_with_the_family_that_speaks_it(client):
+    """When models of two families speak, no voice is answered by a bare word that could mean either."""
+    held = [
+        _Held(engine="pocket_tts", model="english_2m_refl_2026-10", names=("cosette",)),
+        _Held(engine="kokoro_onnx", names=("af_heart", "am_michael")),
+    ]
+    with patch("ziomek.server._speech", Speech(held)):
+        stated = client.get("/api/tts/voices").json()
+
+    assert stated["voices"] == [
+        "cosette@pocket_tts/english_2m_refl_2026-10",
+        "af_heart@kokoro_onnx",
+        "am_michael@kokoro_onnx",
+    ], "a voice answered by one of two families was written so the other family could be meant"
+    assert stated["default"] == "cosette@pocket_tts/english_2m_refl_2026-10", (
+        "the name a bare voice reaches was not the first model the run holds"
+    )
+
+
 def test_a_model_that_cannot_be_spoken_with_is_stated_with_the_reason(client):
     """A model that can never speak here is read as what it is, rather than as an empty list of voices."""
     held = [_Held(engine="kokoro", names=(), state="not_installed", detail="kokoro is not installed here")]
