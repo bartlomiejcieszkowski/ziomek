@@ -149,14 +149,15 @@ def voice_words() -> list[str]:
 
 
 def model_name_known_here(value: str) -> str:
-    """The name a family here knows for a model written as `engine/model`, or as a plain name.
+    """A model name as it was stated, checked that the family it names is one here.
 
-    The word before the slash states which family is asked, so one list can hold models of more than
-    one family. A word no family here answers names no model, and says so.
+    The word before the slash states which family is asked, so one list can hold models of more than one
+    family — and the word has to survive the check, because dropping it would send every name in the list
+    to the first family here. A word naming no family here names no model, and says so.
     """
-    engine, _, rest = value.partition("/")
-    if not rest:
-        return value
-    if family_named(engine) is None:
+    engine, slash, rest = value.partition("/")
+    if slash and not rest:
+        raise ValueError(f"{value} states a family and names no model in it")
+    if slash and family_named(engine) is None:
         raise ValueError(f"{engine} names an engine this app does not answer, so {value} names no model")
-    return rest
+    return value
