@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from typing import Any, Callable, Never
 
 from ziomek.tts.engines import FAILED, LOADING, NOT_INSTALLED, READY, FamilyNotInstalled, SpeechInstance, families
@@ -55,8 +56,8 @@ class UnloadedInstance:
 class Speech:
     """The models a run holds, as one answer about what can be spoken with them."""
 
-    def __init__(self, instances: list[SpeechInstance], cache_dir: str | None = None) -> None:
-        self.instances = instances
+    def __init__(self, instances: Sequence[SpeechInstance], cache_dir: str | None = None) -> None:
+        self.instances = list(instances)
         self.cache_dir = cache_dir
         self._caches: dict[str, Any] = {}
 
