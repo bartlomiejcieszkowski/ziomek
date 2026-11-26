@@ -93,3 +93,55 @@ files live (now settled: `src/ziomek/tts/engines/`), which set of calls a model 
 plan), a sample rate outside Pocket TTS (settled: per instance, and both new families answer 24000), and
 whether model values come from a repo list or the package — **still open**: the ONNX family can only know its
 voices after its voices file is read, so a list it states before that would be a claim.
+
+## Measured on this machine, 2026-11-26
+
+Numbers from one Windows box, CPU only, torch CPU build. They say what a call costs and what comes back; they
+say nothing about how a voice sounds, which stays the operator's evidence.
+
+**Where the ONNX files come from.** No Hugging Face repo named `kokoro-onnx/Kokoro-82M` exists —
+`snapshot_download` answered `RepositoryNotFoundError: 404 Client Error ... /api/models/kokoro-onnx/Kokoro-82M/revision/main`.
+The files the `kokoro_onnx` package reads come from the GitHub release **`model-files-v1.1` of `thewh1teagle/kokoro-onnx`**:
+`kokoro-v1.0.onnx` **325,505,369 bytes** and `voices-v1.0.bin` **28,214,398 bytes**. That release also offers
+`.fp16` (163,527,961) and `.int8` (114,119,327) models and a Chinese pair (`kokoro-v1.1-zh`, `voices-v1.1-zh.bin`
+53,815,880). They were placed at `<cache_dir>/kokoro-onnx/kokoro-v1.0/`, which is where the family looks when the
+run states a cache directory.
+
+**The ONNX family, files in hand.** `make` **0.00 s**; `load` **1.62 s** → ready; **54 voices** answered; the first
+`speak` of a line **1.10 s** returning **31,823 samples at 24000 Hz** (1.33 s of audio), and the same line again
+**0.18 s** with the same sample count; `sample_rate` is **24000 before any play**, which is what lets a page show a
+rate for a voice it has never heard.
+
+**The torch family, nothing downloaded.** `load` including the download **124.75 s** → ready; `speak` of one line
+**2.08 s** returning **43,200 samples at 24000 Hz** (1.80 s of audio). A voice's weights arrive only when that voice
+is first asked for: right after load the family answered no voices at all, and after `voice_state("af_heart")` the file
+`~/.cache/huggingface/hub/models--hexgrad--Kokoro-82M/snapshots/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_heart.pt`
+exists and the family answers that one name — which is the behaviour the family's tests assume. Two things this
+family does on its own, outside `uv.lock`: it prints `torch.jit.script` deprecation warnings, and installing it pulled
+**`en-core-web-sm==3.8.0`** (12.2 MiB, from an explosion/spacy-models release URL) into the environment.
+
+**Both families held by one run.** Started as
+`uv run python -m ziomek.cli --dev --no-stt --no-browser --tts-model "pocket_tts/english_2m_refl_2026-10,kokoro_onnx" --cache-dir <cache>`,
+`/api/tts/status` answered both instances `ready` at rate 24000, and `/api/tts/voices` answered **81** names — the
+engine's own 27 Pocket TTS voices and the ONNX bundle's 54 — each stated with the family it belongs to
+(`cosette@pocket_tts/english_2m_refl_2026-10`, `af_heart@kokoro_onnx`). One line spoken through `POST /api/tts/generate`:
+
+| voice | call | audio | file |
+| --- | --- | --- | --- |
+| `cosette@pocket_tts/english_2m_refl_2026-10` | 0.29 s | 2.96 s at 24000 Hz | 284,218 bytes |
+| `af_heart@kokoro_onnx` | 0.57 s | 2.636 s at 24000 Hz | 253,114 bytes |
+| `af_bella@kokoro_onnx` | 0.47 s | 2.751 s at 24000 Hz | 264,182 bytes |
+
+**What the real weights found, which the fakes could not.** Two things were wrong until a run held actual files:
+
+1. `build_speech` took the run's cache directory and did not pass it to a family, so an ONNX model came back
+   `failed` with `kokoro_onnx speaks from files on disk and none were found; state where they are with model_path or
+   place them under cache_dir/kokoro-onnx/` while the files sat in that very folder. The directory now reaches
+   `family.make(..., cache_dir=...)`, and a family that cannot use one (Pocket TTS keeps its own folder inside the
+   package) says so in its docstring rather than pretending.
+2. The two Kokoro families answered their audio **together with a rate**, while Pocket TTS answers audio alone, and
+   whoever writes the WAV file reads the rate off the instance. A pair handed to `np.array` gave
+   `ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1
+   dimensions. The detected shape was (2,) + inhomogeneous part.` — so a Kokoro voice asked to be heard through the
+   app was answered with that error. An instance now answers audio alone and states its own rate, and a test asks
+   both layers at once, because neither layer looked wrong on its own.
