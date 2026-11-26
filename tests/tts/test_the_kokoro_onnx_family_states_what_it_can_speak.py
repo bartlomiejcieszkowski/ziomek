@@ -83,7 +83,7 @@ def test_a_run_can_be_asked_for_the_kokoro_onnx_family_by_its_word():
     from ziomek.tts.engines import families, family_named
 
     assert family_named("kokoro_onnx") is not None, "the word a config or a voice states must reach a family"
-    assert [family.engine for family in families()] == ["pocket_tts", "kokoro_onnx"], (
+    assert [family.engine for family in families()] == ["pocket_tts", "kokoro_onnx", "kokoro"], (
         "a run asks families in this order, so the family it has always asked first stays first"
     )
 

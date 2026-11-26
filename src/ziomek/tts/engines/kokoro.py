@@ -1,0 +1,218 @@
+"""The Kokoro family spoken by the torch package, through the `kokoro` install.
+
+This family is the one whose voice catalog is not ours to write. The torch package keeps its voices as one
+file per voice inside a Hugging Face cache, and keeps its language table out of sight in `misaki`, so what
+this family can speak is decided by which voice files are already on the machine — a folder we can read,
+not a list we maintain. That is deliberate: a list written in our code is what let our 26 voice names fall
+one behind Pocket TTS's 27.
+
+The package is imported inside `load`, never at module import, so a base install of the app can read this
+file without having the extra installed.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from importlib.util import find_spec
+from pathlib import Path
+from typing import Any
+
+from ziomek.tts.engines import (
+    FAILED,
+    LOADING,
+    NOT_INSTALLED,
+    READY,
+    FamilyNotInstalled,
+    Voice,
+)
+
+logger = logging.getLogger(__name__)
+
+ENGINE = "kokoro"
+
+# The model this package speaks from. It states no other, and it is the word a voice or a flag writes
+# after the engine, so `models()` has to answer it rather than anything we invent.
+REPO_ID = "hexgrad/Kokoro-82M"
+REPO_CACHE_FOLDER = f"models--{REPO_ID.replace('/', '--')}"
+
+# The rate this model is built for. The package never states one — its decoder turns 600 frames a second
+# into 24000 samples and does not say so anywhere — so the number has to come from us, and it comes with
+# the audio instead of being looked up afterwards.
+SAMPLE_RATE = 24000
+FALLBACK_SAMPLE_RATE = SAMPLE_RATE
+
+# The language this family is asked for text in. The package can be pointed at others (its table holds
+# eleven codes), but wiring that here would mean a voice word and a language disagreeing in our own names,
+# so English stays until that is settled.
+LANGUAGE_CODE = "a"
+
+
+def _cache_roots(cache_dir: str | None) -> list[Path]:
+    """Where to look for this model in a Hugging Face cache: the app's cache folder first, then the place
+    the package itself would download to."""
+    if cache_dir:
+        root = Path(cache_dir)
+        return [root, root / "hub"] if (root / "hub").is_dir() else [root]
+    stated = os.environ.get("HF_HOME")
+    if stated:
+        return [Path(stated) / "hub", Path(stated)]
+    return [Path.home() / ".cache" / "huggingface" / "hub"]
+
+
+def downloaded_voices(cache_dir: str | None) -> list[str]:
+    """The voices already on this machine for this model, as the cache lays them out.
+
+    A voice of this model is one file, `<name>.pt`, under a snapshot of the repo in the cache, so reading
+    the names needs no weights and no connection — which is what lets `ziomek --list-voices` answer them.
+    """
+    names: set[str] = set()
+    for root in _cache_roots(cache_dir):
+        for voice_file in sorted(root.glob(f"{REPO_CACHE_FOLDER}/snapshots/*/voices/*.pt")):
+            names.add(voice_file.stem)
+    return sorted(names)
+
+
+class KokoroInstance:
+    """One torch Kokoro model a run holds, as the run asks it."""
+
+    engine = ENGINE
+
+    def __init__(
+        self,
+        model_name: str | None = None,
+        pipeline: Any = None,
+        voice_names: list[str] | None = None,
+        cache_dir: str | None = None,
+    ) -> None:
+        self.model_name: str | None = model_name or REPO_ID
+        self.state = LOADING
+        self.detail = ""
+        self.sample_rate = FALLBACK_SAMPLE_RATE
+        self.cache_dir = cache_dir
+        self.voice_names = list(voice_names) if voice_names is not None else []
+        # A pipeline handed in is the package's own standing in for a test; nothing else here reaches into
+        # it beyond the calls the package answers.
+        self._pipeline: Any = pipeline
+
+    @property
+    def key(self) -> str:
+        """What this instance is known by: the family word, with the model named after it."""
+        return self.engine if self.model_name is None else f"{self.engine}/{self.model_name}"
+
+    @property
+    def ready(self) -> bool:
+        """Whether this model is up and can be spoken with now."""
+        return self.state == READY
+
+    @property
+    def pipeline(self) -> Any:
+        """The underlying `kokoro.KPipeline`, for the few calls that reach through this instance."""
+        return self._pipeline
+
+    def voices(self) -> list[Voice]:
+        """The voices this model can be heard with, each naming this instance as the one that speaks it.
+
+        The names are the voice files the cache held when this instance was made — the package states none
+        of its own — so a voice here is a file on disk, and not a name we hoped for.
+        """
+        return [Voice(name=name, engine=self.engine, model=self.model_name) for name in self.voice_names]
+
+    def voice_state(self, voice: str) -> Any:
+        """What this model needs in hand to speak in one of its voices.
+
+        The name may carry the instance it wants, as `voice@engine/model`; what follows `@` is a wish that
+        was already settled by whoever routed the voice, and the package knows a voice by its file name. The
+        state is the tensor the package loaded, handed on as it came — `__call__` accepts it back as it is.
+        """
+        from ziomek.tts.voices import voice_parts
+
+        name, _, _ = voice_parts(voice)
+        if self._pipeline is None:
+            raise RuntimeError("TTS model not loaded")
+        return self._pipeline.load_voice(name)
+
+    def load(self, model: str | None = None, model_path: str | None = None) -> None:
+        """Bring this model up, which for this family means reading the decoder out of the cache."""
+        if self._pipeline is None:
+            from kokoro import KPipeline  # type: ignore[import-untyped]
+
+            logger.info("Loading torch Kokoro model from: %s", REPO_ID)
+            self._pipeline = KPipeline(LANGUAGE_CODE, repo_id=REPO_ID, device=None)
+            if not self.voice_names:
+                self.voice_names = downloaded_voices(self.cache_dir)
+
+        self.model_name = model or self.model_name
+        self.sample_rate = getattr(self._pipeline, "sample_rate", FALLBACK_SAMPLE_RATE)
+        self.state = READY
+        self.detail = ""
+        logger.info("Torch Kokoro loaded: sample_rate=%d model=%s", self.sample_rate, self.key)
+
+    def ensure_loaded(self, model: str | None = None, model_path: str | None = None) -> bool:
+        """Bring the model asked for up, answering False when it could not be brought up."""
+        if self._pipeline is not None:
+            return True
+        try:
+            self.load(model=model, model_path=model_path)
+            return True
+        except Exception as exc:
+            logger.exception("Failed to load torch Kokoro model")
+            self.state = NOT_INSTALLED if find_spec(ENGINE) is None else FAILED
+            self.detail = str(exc)
+            return False
+
+    def speak(self, state: Any, text: str) -> tuple[Any, int]:
+        """Audio for text spoken in a voice state of this model's own, with the rate it was made at.
+
+        The pipeline yields one result per sentence of the text, and each carries audio already at this
+        model's rate; the first is what a caller asked for when they handed us one sentence.
+        """
+        if not self.ready:
+            raise RuntimeError("TTS model not loaded")
+        for result in self._pipeline(text, voice=state):  # type: ignore[operator]
+            audio = result.audio
+            if audio is not None:
+                return audio, self.sample_rate
+        raise RuntimeError(f"{self.key} said nothing for the text it was given")
+
+
+class KokoroFamily:
+    """The torch Kokoro install: the model it speaks, and which voices are already on this machine."""
+
+    engine = ENGINE
+
+    def __init__(self, cache_dir: str | None = None) -> None:
+        self.cache_dir = cache_dir
+
+    def installed(self) -> bool:
+        """Whether the package this family is built on is here at all."""
+        return find_spec(ENGINE) is not None
+
+    def voices(self) -> list[str]:
+        """The voice words this family can speak, which are the voice files already in the cache."""
+        return downloaded_voices(self.cache_dir)
+
+    def models(self) -> list[str]:
+        """The models this family can be asked for — one, named by the repo the package speaks from."""
+        return [REPO_ID]
+
+    def languages(self, model: str | None) -> list[str]:
+        """The words this model speaks text in, which here is English alone."""
+        return ["english"]
+
+    def make(self, model: str | None) -> KokoroInstance:
+        """One model of this family, made and not brought up yet.
+
+        Raises:
+            FamilyNotInstalled: when the package this family is built on is not here at all.
+        """
+        if not self.installed():
+            raise FamilyNotInstalled(f"{ENGINE} is not installed here")
+        return KokoroInstance(
+            model_name=model or REPO_ID,
+            voice_names=downloaded_voices(self.cache_dir),
+            cache_dir=self.cache_dir,
+        )
+
+
+FAMILY = KokoroFamily()
