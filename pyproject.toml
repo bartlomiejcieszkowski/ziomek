@@ -72,6 +72,16 @@ markers = [
 
 [project.optional-dependencies]
 stt = ["RealtimeSTT[faster-whisper]>=0.4", "silero-vad>=6.0"]
+# Speech families beyond Pocket TTS. Both kokoro packages are offered, because they answer different
+# machines: the torch one brings its own weights and reaches the hub for them at load, the ONNX one
+# reads two files it is pointed at and reaches nothing.
+kokoro = ["kokoro>=0.9.4,<0.10"]
+# The ONNX path phonemizes with espeak-ng data carried by espeakng-loader inside the venv, and keeps
+# `kokoro` here too so `ziomek[kokoro-onnx]` can be asked of a run that names either engine.
+kokoro-onnx = ["kokoro-onnx>=0.6.1,<0.7", "kokoro>=0.9.4,<0.10"]
+# An extra cannot name other extras (PEP 621 asks for requirements here), so the two lines above are
+# repeated and not hidden behind a name an installer would refuse to resolve.
+tts-all = ["kokoro>=0.9.4,<0.10", "kokoro-onnx>=0.6.1,<0.7"]
 
 [dependency-groups]
 dev = [
