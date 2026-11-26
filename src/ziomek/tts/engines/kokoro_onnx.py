@@ -183,13 +183,17 @@ class KokoroOnnxInstance:
             self.detail = str(exc)
             return False
 
-    def speak(self, state: Any, text: str) -> tuple[Any, int]:
-        """Audio for text spoken in a voice state of this model's own, with the rate it was made at."""
+    def speak(self, state: Any, text: str) -> Any:
+        """Audio for text spoken in a voice state of this model's own.
+
+        Audio alone, as every family answers it: whoever writes the file reads the rate off the
+        instance, so a rate handed back alongside the audio would be a second answer with no reader.
+        """
         if not self.ready:
             raise RuntimeError("TTS model not loaded")
         audio, rate = self._session.create(text, state)  # type: ignore[union-attr]
         self.sample_rate = rate
-        return audio, rate
+        return audio
 
 
 class KokoroOnnxFamily:
@@ -211,8 +215,10 @@ class KokoroOnnxFamily:
         """Whether the package this family is built on is here at all."""
         return find_spec(ENGINE) is not None
 
-    def _folder(self, model: str | None = None) -> Path | None:
-        return self.folder or model_folder(model=model, cache_dir=self.cache_dir)
+    def _folder(self, model: str | None = None, cache_dir: str | None = None) -> Path | None:
+        # The cache the run was given outranks the one the family was built with, because it is the
+        # place this start-up was told to look.
+        return self.folder or model_folder(model=model, cache_dir=cache_dir or self.cache_dir)
 
     def voices(self) -> list[str]:
         """The voice words this family can speak, or nothing when no voice bundle is in hand.
@@ -241,8 +247,10 @@ class KokoroOnnxFamily:
         """The words this model speaks text in — the one language this model was trained for."""
         return ["english"]
 
-    def make(self, model: str | None) -> KokoroOnnxInstance:
+    def make(self, model: str | None, cache_dir: str | None = None) -> KokoroOnnxInstance:
         """One model of this family, made and not brought up yet.
+
+        The cache the run was given decides where the files are looked for.
 
         Raises:
             FamilyNotInstalled: when the package this family is built on is not here at all.
@@ -252,8 +260,8 @@ class KokoroOnnxFamily:
         return KokoroOnnxInstance(
             model_name=model,
             session=self._session,
-            folder=self._folder(model),
-            cache_dir=self.cache_dir,
+            folder=self._folder(model, cache_dir),
+            cache_dir=cache_dir or self.cache_dir,
         )
 
 

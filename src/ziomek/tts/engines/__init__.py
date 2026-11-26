@@ -106,8 +106,11 @@ class SpeechFamily(Protocol):
         """The languages a model of this family speaks."""
         ...
 
-    def make(self, model: str | None) -> SpeechInstance:
+    def make(self, model: str | None, cache_dir: str | None = None) -> SpeechInstance:
         """One model of this family, made and not brought up yet, or left to the family.
+
+        The cache the run was given travels with the request, because a family that speaks from files
+        on disk looks for them under it and would otherwise say they were not found.
 
         Raises:
             FamilyNotInstalled: when the package this family is built on is not here at all.

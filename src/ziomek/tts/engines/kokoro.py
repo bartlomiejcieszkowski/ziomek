@@ -161,8 +161,11 @@ class KokoroInstance:
             self.detail = str(exc)
             return False
 
-    def speak(self, state: Any, text: str) -> tuple[Any, int]:
-        """Audio for text spoken in a voice state of this model's own, with the rate it was made at.
+    def speak(self, state: Any, text: str) -> Any:
+        """Audio for text spoken in a voice state of this model's own.
+
+        Audio alone, as every family answers it: whoever writes the file reads the rate off the
+        instance, so a rate handed back alongside the audio would be a second answer with no reader.
 
         The pipeline yields one result per sentence of the text, and each carries audio already at this
         model's rate; the first is what a caller asked for when they handed us one sentence.
@@ -172,7 +175,7 @@ class KokoroInstance:
         for result in self._pipeline(text, voice=state):  # type: ignore[operator]
             audio = result.audio
             if audio is not None:
-                return audio, self.sample_rate
+                return audio
         raise RuntimeError(f"{self.key} said nothing for the text it was given")
 
 
@@ -200,18 +203,22 @@ class KokoroFamily:
         """The words this model speaks text in, which here is English alone."""
         return ["english"]
 
-    def make(self, model: str | None) -> KokoroInstance:
+    def make(self, model: str | None, cache_dir: str | None = None) -> KokoroInstance:
         """One model of this family, made and not brought up yet.
+
+        The cache the run was given is where the downloaded voices are looked for; a family built with
+        none of its own then reads the cache this machine keeps by default.
 
         Raises:
             FamilyNotInstalled: when the package this family is built on is not here at all.
         """
         if not self.installed():
             raise FamilyNotInstalled(f"{ENGINE} is not installed here")
+        where = cache_dir or self.cache_dir
         return KokoroInstance(
             model_name=model or REPO_ID,
-            voice_names=downloaded_voices(self.cache_dir),
-            cache_dir=self.cache_dir,
+            voice_names=downloaded_voices(where),
+            cache_dir=where,
         )
 
 
