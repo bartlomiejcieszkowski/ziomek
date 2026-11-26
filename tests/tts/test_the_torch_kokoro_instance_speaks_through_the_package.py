@@ -49,16 +49,18 @@ def an_instance(pipeline, voices: list[str] | None = None, model: str | None = "
     return KokoroInstance(model_name=model, pipeline=pipeline, voice_names=voices)
 
 
-def test_text_spoken_through_a_torch_kokoro_instance_comes_back_as_audio_and_a_rate(a_pipeline):
+def test_audio_spoken_through_a_torch_instance_is_audio_alone_at_a_rate_the_instance_states(a_pipeline):
     model = an_instance(a_pipeline, voices=["af_heart"])
     model.load()
 
     assert model.state == READY
 
-    audio, rate = model.speak(model.voice_state("af_heart"), "Hello there.")
+    audio = model.speak(model.voice_state("af_heart"), "Hello there.")
 
-    assert rate == 24000, "the package states no rate, so an instance that does not state one cannot be played"
-    assert len(audio) == 2400
+    assert len(audio) == 2400, "the audio an instance answers is audio alone, not a pair with a rate"
+    assert model.sample_rate == 24000, (
+        "the package states no rate, so an instance that does not state one cannot be played"
+    )
     assert a_pipeline.asked[0][0] == "Hello there."
 
 

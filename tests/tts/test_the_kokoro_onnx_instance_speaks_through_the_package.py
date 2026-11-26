@@ -56,17 +56,17 @@ def test_an_instance_states_its_voices_with_itself_as_the_one_who_speaks_them(a_
         assert voice.full_name.endswith("@kokoro_onnx/kokoro-v1.0")
 
 
-def test_text_spoken_through_an_instance_comes_back_as_audio_and_a_rate(a_session):
+def test_audio_spoken_through_an_instance_is_audio_alone_at_a_rate_the_instance_states(a_session):
     model = an_instance(a_session)
     model.load()
 
     assert model.state == READY
     assert model.sample_rate == 24000, "the rate has to be known before the first call, not after the first play"
 
-    audio, rate = model.speak(model.voice_state("af_heart"), "Hello there.")
+    audio = model.speak(model.voice_state("af_heart"), "Hello there.")
 
-    assert rate == 24000
-    assert len(audio) == 2400
+    assert len(audio) == 2400, "the audio an instance answers is audio alone, not a pair with a rate"
+    assert model.sample_rate == 24000, "the rate an instance states is the rate the run plays its audio at"
     assert ("create", "Hello there.") in a_session.made
 
 

@@ -222,7 +222,7 @@ def build_speech(
             if make is not None:
                 instance = make(asked_for)
             else:
-                instance = family.make(asked_for)
+                instance = family.make(asked_for, cache_dir=cache_dir)
         except FamilyNotInstalled as exc:
             held.append(UnloadedInstance(family.engine, asked_for, NOT_INSTALLED, str(exc)))
             problems.append(f"{family.engine} is not installed here, so {name} speaks nothing")

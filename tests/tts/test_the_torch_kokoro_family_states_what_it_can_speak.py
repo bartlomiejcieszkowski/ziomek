@@ -32,7 +32,6 @@ def a_family(cache_dir: str | None = None):
 
 def test_a_torch_kokoro_family_not_installed_here_says_so_rather_than_making_an_instance(monkeypatch, tmp_path):
     import ziomek.tts.engines.kokoro as torch_kokoro
-
     from ziomek.tts.engines import FamilyNotInstalled
 
     monkeypatch.setattr(torch_kokoro, "find_spec", lambda name: None, raising=True)

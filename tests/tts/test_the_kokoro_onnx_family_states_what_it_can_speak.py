@@ -88,7 +88,15 @@ def test_a_run_can_be_asked_for_the_kokoro_onnx_family_by_its_word():
     )
 
 
-def test_the_names_a_run_offers_hold_no_voices_no_voice_bundle_in_hand_proved_it_could_speak():
+def test_a_family_answering_no_voices_adds_none_to_the_names_a_run_offers():
+    """A family whose voice bundle was never read answers none, so the pool it joins stays as it was.
+
+    This asks the family rather than the machine: what this machine happens to have downloaded is not
+    what the family promises, and a run on another machine holds other files.
+    """
+    from unittest.mock import patch
+
     from ziomek.tts.engines import voice_words
 
-    assert "af_heart" not in voice_words(), "a family whose bundle was never read must not fill the pool"
+    with patch("ziomek.tts.engines.installed_families", return_value=[a_family(folder=None)]):
+        assert voice_words() == [], "a family with no bundle in hand filled the pool with names it cannot speak"

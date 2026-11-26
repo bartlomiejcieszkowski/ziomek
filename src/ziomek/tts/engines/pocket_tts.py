@@ -161,12 +161,15 @@ class PocketTTSFamily:
             return ["english"]
         return [model.partition("_")[0]]
 
-    def make(self, model: str | None) -> PocketTTSInstance:
+    def make(self, model: str | None, cache_dir: str | None = None) -> PocketTTSInstance:
         """One model of this family, made and not brought up yet.
 
         Making a model and reading its weights are kept apart so a run can be built, and answered
         about, before any weights are read: the weights come when the run is asked to bring its
         models up, which is while the app comes up rather than at the first thing said.
+
+        The cache the run was given is taken and not used: Pocket TTS keeps its own folder inside the
+        package, so there is no place here to send it.
         """
         if not self.installed():
             raise FamilyNotInstalled(f"{ENGINE} is not installed here")

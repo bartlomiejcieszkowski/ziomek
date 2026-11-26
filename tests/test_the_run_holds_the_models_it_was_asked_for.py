@@ -1,6 +1,7 @@
 """A run holds the models it was asked for, as one answer about what can be spoken with."""
 
 import logging
+from unittest.mock import patch
 
 import pytest
 
@@ -116,6 +117,32 @@ def test_a_voice_of_a_model_the_run_holds_can_be_spoken_with():
     assert speech.speaks("cosette@pocket_tts/english_18m_2026-10") is True
     assert speech.speaks("cosette@pocket_tts/kokoro_big") is False
     assert speech.speaks("cosette@elevenlabs") is False
+
+
+def test_the_cache_the_run_was_given_reaches_the_family_asked_for_a_model():
+    """A family asked for a model hears the cache the run was given.
+
+    An ONNX family speaks from files held on disk, and those are looked for under the cache — a family
+    that never hears it says the files were not found even when they were placed where the run was told.
+    """
+    asked_to: list[tuple[str | None, str | None]] = []
+
+    class _Family:
+        engine = "kokoro_onnx"
+
+        def installed(self):
+            return True
+
+        def make(self, model, cache_dir=None):
+            asked_to.append((model, cache_dir))
+            return an_instance()
+
+    with patch("ziomek.tts.speech.families", return_value=[_Family()]):
+        build_speech(["kokoro_onnx/kokoro-v1.0"], allow_several=True, cache_dir="C:/cache/here")
+
+    assert asked_to == [("kokoro-v1.0", "C:/cache/here")], (
+        "the family was asked for a model without the cache the run was given, so it cannot find its files"
+    )
 
 
 def test_a_run_asked_for_models_of_two_families_holds_one_instance_each():
