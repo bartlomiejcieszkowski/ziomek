@@ -24,6 +24,10 @@ def an_instance(engine="pocket_tts", model=None):
         def ready(self):
             return self.state == READY
 
+        def load(self, model=None, model_path=None):
+            self.model_name = model or self.model_name
+            self.state = READY
+
         def voices(self):
             return []
 
@@ -112,6 +116,22 @@ def test_a_voice_of_a_model_the_run_holds_can_be_spoken_with():
     assert speech.speaks("cosette@pocket_tts/english_18m_2026-10") is True
     assert speech.speaks("cosette@pocket_tts/kokoro_big") is False
     assert speech.speaks("cosette@elevenlabs") is False
+
+
+def test_a_run_asked_for_models_of_two_families_holds_one_instance_each():
+    """A run told for a model of each family holds both, each keyed by the family it was asked of."""
+    from ziomek.config import Settings
+
+    def not_here(name):
+        raise FamilyNotInstalled(f"{name} is not installed here")
+
+    asked = Settings(tts_model=["kokoro_onnx", "pocket_tts/english_2m_refl_2026-10"]).tts_model
+    speech, _ = build_speech(asked, allow_several=True, make=not_here)
+
+    assert [instance.key for instance in speech.instances] == [
+        "kokoro_onnx",
+        "pocket_tts/english_2m_refl_2026-10",
+    ], "both families were asked for, and one of them was sent to the wrong family"
 
 
 def test_a_model_naming_an_engine_no_family_answers_is_refused_rather_than_worked_around():

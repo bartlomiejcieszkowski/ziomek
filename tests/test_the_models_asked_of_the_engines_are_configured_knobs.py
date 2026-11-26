@@ -49,11 +49,30 @@ def test_a_model_named_on_the_command_line_outweighs_the_ones_in_the_file(tmp_pa
     assert composed.tts_model == ["english_2m_2026-10"], "the written models outweighed the stated one"
 
 
-def test_a_model_written_with_its_engine_is_read_as_the_name_the_engine_knows():
-    """A line copied from what the command prints can be written down as it was printed."""
-    assert Settings(tts_model="pocket_tts/english_2m_2026-10").tts_model == ["english_2m_2026-10"], (
-        "the printed form was not read as the model name the engine knows"
-    )
+def test_a_model_written_with_its_engine_keeps_the_engine_it_was_written_with():
+    """A line copied from what the command prints is taken as it was printed, engine word and all.
+
+    The engine word cannot be dropped on the way in: a run is told which family to ask, and a list that
+    lost the word would send every name to the first family here.
+    """
+    assert Settings(tts_model="pocket_tts/english_2m_2026-10").tts_model == ["pocket_tts/english_2m_2026-10"]
+
+
+def test_models_written_for_two_engines_keep_which_engine_each_asks():
+    """A run can be told for models of two families, and each keeps the word saying which."""
+    assert Settings(tts_model="kokoro_onnx, pocket_tts/english_2m_2026-10").tts_model == [
+        "kokoro_onnx",
+        "pocket_tts/english_2m_2026-10",
+    ], "a list holding two families lost which family each model was asked of"
+
+
+def test_a_model_written_with_a_family_and_nothing_after_it_is_refused():
+    """A word naming a family and no model in it is not taken as that family's default."""
+    with pytest.raises(ValidationError) as raised:
+        Settings(tts_model="kokoro_onnx/")
+    problem = str(raised.value)
+    assert "kokoro_onnx/" in problem, f"the refusal did not name what it is about: {problem}"
+    assert "no model" in problem, f"the refusal did not say the word named no model: {problem}"
 
 
 def test_a_model_written_for_an_engine_this_app_does_not_answer_is_refused():
