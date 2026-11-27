@@ -78,6 +78,8 @@ two hearing models, three categories, three takes per line — **24 takes**, 12 
 Each figure is a mean over three takes and the `long` category holds two different sentences, so each of those
 rows is three takes of one line, not twelve.
 
+## What that run does not answer
+
 What that run does not answer, stated so nobody reads it as an answer: it is one voice of one model, so it ranks
 nothing — a voice and a model that were compared to it are the point of the next run. `simple` came through
 perfectly under both hearing models, which says the short ordinary sentence is not where trouble lives, and
@@ -99,3 +101,48 @@ stops, and the world goes quiet." — spoken once per voice:
 All three answered 24000 Hz mono. What is not shown in that table and is in the spec: the ONNX family took
 **1.62 s** to load its files and answered **54** voices; the torch family took **124.75 s** including its
 download; a second call on a warm family cost **0.18 s** against **1.10 s**.
+
+
+## What bringing a family up costs, measured on this machine, 2026-11-27
+
+`debug_tools/measure_speech_cost.py` answers this, one family per process so that the load is a real cold
+load: it starts a process, resolves the family, imports the engine's package, makes an instance, loads it,
+asks for a voice state, and speaks. Every step reports wall seconds next to CPU seconds, because the two
+are different questions — the wall figure is what a person waits and the CPU figure is what the machine
+spends.
+
+Same machine as above: Intel Core Ultra 7 255HX, twenty logical processors, nominal clock 2880 MHz read from
+the registry. The sentence spoken is "The machine stops, and the world goes quiet." in `cosette` for Pocket
+TTS and `af_heart` for both Kokoro families. Figures are from repeated runs with the first pass discarded
+and `HF_HUB_OFFLINE=1` set on the ones reported here, so no download was possible inside them; the weights
+were already on disk (`kokoro-v1.0.onnx` 325,505,369 bytes and `voices-v1.0.bin` 28,214,398 bytes under
+`cache_dir/kokoro-onnx/kokoro-v1.0/`, `kokoro-v1_0.pth` 327,212,226 bytes in the Hugging Face blob store,
+the Pocket TTS weights under the package).
+
+| family and model | import | load, cold | first speak | next speak, warm | speech made |
+| --- | --- | --- | --- | --- | --- |
+| `pocket_tts/english_2m_refl_2026-10` | 2.02 s | **0.30 s** (CPU 0.31 s) | **0.15 s** (CPU 0.22 s) | 0.20 s (CPU 0.27 s) | 2.80 s |
+| `kokoro_onnx/kokoro-v1.0` | 0.10 s | **1.26 s** (CPU 9.06 s, ≈7 cores busy) | **0.49 s** (CPU 7.72 s, ≈16 cores) | 0.34 s (CPU 6.50 s, ≈19 cores) | 2.64 s |
+| `kokoro` / `hexgrad/Kokoro-82M` | 3.23 s | **1.45 s** (CPU 13.61 s, ≈9 cores busy) | **0.46 s** (CPU 8.81 s, ≈19 cores) | 0.43 s (CPU 8.05 s, ≈19 cores) | 3.10 s |
+
+Read as cost in cycles, at the nominal clock and from the CPU seconds: bringing up takes about **0.9**
+billion cycles of Pocket TTS against **26** of the ONNX family and **39** of the torch one, and each line
+spoken costs about **0.6–0.8** against **19–22** and **23–25**. That figure is derived, not counted: Windows
+exposes retired instructions only through ETW or performance counters, which this does not read, and the
+nominal clock is not the clock a core actually ran at, so treat these as ratios between families rather than
+as instruction counts.
+
+What the columns say, in the plain terms this file is for: **Pocket TTS is the cheap one and by a wide
+margin** — it makes more speech per line than either Kokoro family while spending about a thirtieth of the
+cycles to bring up and about a thirtieth of the cycles to speak a line. **The two Kokoro families answer in
+similar wall time, and neither is efficient** — every Kokoro step has CPU time several times its wall time,
+meaning most of the machine was busy rather than one core working, and the torch family spends the most CPU
+of all while also taking three seconds just to import. **Warm is not much cheaper than cold here**: a loaded family speaks the same line again in about the same
+time, and Pocket TTS does not get faster at all, so the cost of speaking a line is the cost of every line,
+not an entry fee paid once. On this machine none of these make a person wait more than half a second once
+something is loaded, and the entry fee is between half a second and a second and a half.
+
+What these figures do not cover: the work of holding the models up over many simultaneous conversations, the
+memory a family pins in the process while it sits ready, and any machine other than this one — ONNX Runtime
+and torch both choose their thread counts per machine, so the core counts above are a property of this chip,
+not of the families.
