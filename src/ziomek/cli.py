@@ -28,7 +28,7 @@ def serve_cmd(args):
         host=args.host,
         log_level=args.log_level,
         no_gamepad=args.no_gamepad,
-        no_browser=args.no_browser,
+        open_browser=args.browser or None,
         no_stt=args.no_stt,
         stt_engine=args.stt_engine,
         stt_model=args.stt_model,
@@ -196,7 +196,9 @@ def main():
     # Client/feature flags
     parser.add_argument("--no-gamepad", action="store_true", help="Do not poll gamepad buttons")
     parser.add_argument(
-        "--no-browser", action="store_true", help="Do not open the served page in the browser on startup"
+        "--browser",
+        action="store_true",
+        help="Open the served page in the browser once the server has started",
     )
 
     # STT args

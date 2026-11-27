@@ -207,6 +207,28 @@ def test_scaffold_config_documents_the_tools_and_their_default_transport():
         assert "http" in content
 
 
+def test_a_run_holds_its_page_closed_when_nothing_was_stated():
+    """A page is opened only when asked for, so a plain run opens none."""
+    assert Settings().open_browser is False
+
+
+def test_a_config_file_asking_for_a_page_opens_it_and_a_stated_nope_beats_it():
+    """Precedence for the page: stated on the command line > config file > closed."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "ziomek_config.yaml")
+        with open(path, "w") as f:
+            f.write("open_browser: true\n")
+        assert Settings.compose(file_path=path).open_browser is True
+        assert Settings.compose(file_path=path, open_browser=False).open_browser is False
+
+
+def test_scaffold_config_says_the_page_stays_closed_until_asked():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "ziomek_server_config.yaml")
+        content = Settings.scaffold_config(path).read_text()
+        assert "# open_browser: false" in content
+
+
 def test_scaffold_config_creates_file():
     """Settings.scaffold_config creates a default YAML config file."""
     with tempfile.TemporaryDirectory() as tmpdir:

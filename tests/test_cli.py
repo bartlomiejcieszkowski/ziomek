@@ -2,6 +2,8 @@
 
 from unittest.mock import patch
 
+import pytest
+
 from ziomek.cli import main
 from ziomek.stt import stt_installed
 
@@ -32,6 +34,24 @@ class TestMcpFlagPlumbing:
         """Nothing stated on the command line leaves the decision to the config file."""
         called = run_with([])
         assert called.call_args.kwargs["no_mcp"] is None
+
+
+class TestBrowserFlagPlumbing:
+    """The flag for the page decides what the run is told about opening it."""
+
+    def test_the_run_is_not_told_to_open_a_page_when_nothing_is_stated(self):
+        """Nothing stated leaves the page closed, which is the default a run starts from."""
+        called = run_with([])
+        assert called.call_args.kwargs["open_browser"] is None
+
+    def test_the_run_is_told_to_open_a_page_when_the_flag_is_given(self):
+        called = run_with(["--browser"])
+        assert called.call_args.kwargs["open_browser"] is True
+
+    def test_the_command_does_not_name_the_page_flag_it_used_to_have(self):
+        """The flag that only ever closed the page is gone, not kept as an inert second spelling."""
+        with pytest.raises(SystemExit):
+            run_with(["--no-browser"])
 
 
 class TestSttInstalled:

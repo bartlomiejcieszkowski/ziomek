@@ -106,7 +106,6 @@ def create_app(
     dev_mode: bool = False,
     verbose: bool = False,
     mcp_config_exposed: bool = False,
-    open_browser: bool = False,
 ) -> FastAPI:
     global _speech, _audio_player, _state_machine, _settings
     if settings is None:
@@ -116,8 +115,8 @@ def create_app(
     # values. It is set here so an app built without dev mode does not answer from a previous one.
     set_dev_mode(dev_mode)
 
-    # Open the served page on startup, but only when the server actually starts
-    # and opening is not disabled (no_browser).
+    # The page is opened when the run was told to open it (`open_browser`), and only once the server
+    # actually starts — printing the addresses is not opening them.
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Callbacks fired from worker threads (RealtimeSTT's process, the gamepad
@@ -126,7 +125,7 @@ def create_app(
         if _stt_engine is not None:
             _stt_engine.set_event_loop(asyncio.get_running_loop())
         print_page_urls(settings)
-        if open_browser:
+        if settings.open_browser:
             open_view_page(settings)
         # Participants are dropped when they stay quiet, so this runs on the loop.
         asyncio.create_task(quiet_check(build_roster(settings, _speech), settings.roster_check_interval))
@@ -255,7 +254,7 @@ def run_server(
     host: str | None = None,
     log_level: str = "INFO",
     no_gamepad: bool = False,
-    no_browser: bool = False,
+    open_browser: bool | None = None,
     no_stt: bool = False,
     stt_engine: str | None = None,
     stt_model: str | None = None,
@@ -283,7 +282,8 @@ def run_server(
         host: Host to bind (default: localhost).
         log_level: Logging level.
         no_gamepad: Do not poll gamepad buttons.
-        no_browser: Do not open the served page in the browser on startup.
+        open_browser: Open the served page once the server has started; nothing stated leaves it to the
+            config file, and both answer closed.
         no_stt: Do not start the STT engine.
         stt_engine: STT engine name (faster_whisper).
         stt_model: STT model name.
@@ -308,7 +308,7 @@ def run_server(
         tts_model=tts_model,
         voice=voice,
         cache_dir=cache_dir,
-        no_browser=no_browser,
+        open_browser=open_browser,
         no_gamepad=no_gamepad,
         no_stt=no_stt,
         stt_engine=stt_engine,
@@ -324,7 +324,6 @@ def run_server(
         dev_mode=dev_mode,
         verbose=verbose,
         mcp_config_exposed=mcp_config_exposed,
-        open_browser=not settings.no_browser,
     )
     effective_port = port if port is not None else settings.port
     print(

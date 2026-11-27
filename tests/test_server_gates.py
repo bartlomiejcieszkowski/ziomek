@@ -12,7 +12,7 @@ from ziomek.server import create_app
 
 @pytest.fixture
 def client():
-    settings = Settings(no_gamepad=True, no_browser=True)
+    settings = Settings(no_gamepad=True)
     app = create_app(settings)
     return TestClient(app)
 
@@ -34,47 +34,50 @@ class TestGamepadGate:
 
 
 class TestBrowserOpeningOnStartup:
-    """The page is opened only after the server has started, unless --no-browser is set."""
+    """The page opens when the run was told to open it, and only after the server has started."""
 
-    def test_not_opened_by_default(self):
-        settings = Settings(no_gamepad=True, no_browser=True)
+    def test_no_page_is_opened_when_the_run_was_not_told_to(self):
+        settings = Settings(no_gamepad=True)
         app = create_app(settings)
         with patch("webbrowser.open") as opened:
             with TestClient(app):  # entering the context fires startup handlers
                 pass
             opened.assert_not_called()
 
-    def test_opened_when_server_requests_it(self):
-        settings = Settings(no_gamepad=True, no_browser=False)
-        app = create_app(settings, open_browser=True)
+    def test_the_page_is_opened_when_the_settings_asked_for_it(self):
+        settings = Settings(no_gamepad=True, open_browser=True)
+        app = create_app(settings)
         with patch("webbrowser.open") as opened:
             with TestClient(app):
                 pass
             opened.assert_called_once_with("http://localhost:5004/roster")
 
-    def test_run_server_requests_opening_when_browser_not_disabled(self):
+    def test_the_run_passes_no_willing_for_a_page_when_nothing_was_stated(self):
+        """Nothing stated on the command line leaves the decision to the config file."""
         from ziomek.server import run_server
 
         with (
-            patch("ziomek.server.create_app") as created,
+            patch("ziomek.server.Settings.compose", return_value=Settings(no_gamepad=True)) as composed,
+            patch("ziomek.server.create_app"),
             patch("ziomek.server.uvicorn.run"),
             patch("ziomek.server.setup_logging"),
         ):
-            run_server(no_gamepad=True, no_browser=False)
+            run_server(no_gamepad=True)
 
-        assert created.call_args.kwargs["open_browser"] is True
+        assert composed.call_args.kwargs["open_browser"] is None
 
-    def test_run_server_does_not_request_opening_with_no_browser(self):
+    def test_the_run_passes_a_willing_for_a_page_when_it_was_asked_for(self):
         from ziomek.server import run_server
 
         with (
-            patch("ziomek.server.create_app") as created,
+            patch("ziomek.server.Settings.compose", return_value=Settings(no_gamepad=True)) as composed,
+            patch("ziomek.server.create_app"),
             patch("ziomek.server.uvicorn.run"),
             patch("ziomek.server.setup_logging"),
         ):
-            run_server(no_gamepad=True, no_browser=True)
+            run_server(no_gamepad=True, open_browser=True)
 
-        assert created.call_args.kwargs["open_browser"] is False
+        assert composed.call_args.kwargs["open_browser"] is True
 
 
 class TestSttGate:
@@ -113,21 +116,21 @@ class TestSttGate:
 
         with (
             patch("ziomek.server.Settings.compose", return_value=Settings()) as compose,
-            patch("ziomek.server.create_app") as created,
+            patch("ziomek.server.create_app"),
             patch("ziomek.server.uvicorn.run"),
             patch("ziomek.server.setup_logging"),
         ):
             run_server(no_stt=True)
 
         assert compose.call_args.kwargs["no_stt"] is True
-        assert created.call_args.kwargs["open_browser"] is True
+        assert "open_browser" in compose.call_args.kwargs, "the run was told nothing about the page"
 
 
 class TestEventLoopRegistration:
     """The app hands its event loop to the STT engine so worker-thread callbacks can run."""
 
     def test_loop_is_registered_on_startup(self):
-        settings = Settings(no_gamepad=True, no_browser=True)
+        settings = Settings(no_gamepad=True)
         captured = {}
 
         with (
@@ -148,7 +151,7 @@ class TestEventLoopRegistration:
                 assert isinstance(captured["loop"], asyncio.AbstractEventLoop)
 
     def test_nothing_registered_when_the_engine_was_not_created(self):
-        settings = Settings(no_gamepad=True, no_browser=True, no_stt=True)
+        settings = Settings(no_gamepad=True, no_stt=True)
         with patch("ziomek.server.STTEngine") as engine_cls:
             app = create_app(settings)
             engine_cls.assert_not_called()
