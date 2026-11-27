@@ -61,9 +61,31 @@ Hearing `tiny` listen to one line spoken by `cosette`, from 2026-10-18, commit `
 | `20261018T121743Z` | simple | 0.9500 | 0.1000 |
 
 Those two rows hold one line each, so they are two samples of one sentence and nothing more: they show the store
-working, not a ranking. **No run made with several models, several voices and three takes per line has been kept
-on this machine yet.** That is the measurement this file would most like to hold, and `--store` is what makes it
-hold.
+working, not a ranking.
+
+The run kept 2026-11-27 is `20261127T064803Z`, at commit `7d257185`: one speech model and voice,
+two hearing models, three categories, three takes per line — **24 takes**, 12 per hearing model. It holds
+`pocket_tts/english_2m_refl_2026-10` spoken by `cosette`:
+
+| Category | heard by `tiny` | heard by `base` |
+| --- | --- | --- |
+| `simple` — "Hello, how are you today?" | 1.0000 / 0.0000 | 1.0000 / 0.0000 |
+| `names` — "My name is Ziomek and I am a humanize AI project." | 0.8912 / 0.1818 | 0.8797 / 0.2121 |
+| `long` line 1 | 0.9261 / 0.4321 | 0.9174 / 0.4444 |
+| `long` line 2 | 0.9637 / 0.1118 | 0.9648 / 0.1190 |
+| all twelve takes together | 0.9453 / 0.1814 | 0.9405 / 0.1939 |
+
+Each figure is a mean over three takes and the `long` category holds two different sentences, so each of those
+rows is three takes of one line, not twelve.
+
+What that run does not answer, stated so nobody reads it as an answer: it is one voice of one model, so it ranks
+nothing — a voice and a model that were compared to it are the point of the next run. `simple` came through
+perfectly under both hearing models, which says the short ordinary sentence is not where trouble lives, and
+`names`, where the project's own word is spoken, came back worse under `base` than under `tiny`, which is the
+kind of thing three takes of one line cannot explain. Two defects were found while making it and are listed in
+[HANDOFF.md](../ziomek_docs/HANDOFF.md): a family whose files live under a cache directory cannot be measured at
+all, because the runner asks no cache directory for its models, and a run that measured nothing is still stored,
+so `ziomek benchmark list` answers rows whose figures are blank.
 
 What a call costs, measured 2026-11-26 on one Windows box, CPU only, torch CPU build. One line — "The machine
 stops, and the world goes quiet." — spoken once per voice:
