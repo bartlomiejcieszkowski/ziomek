@@ -302,6 +302,16 @@ uv run ruff check . && uv run ruff format --check .
 
 The offline part of the suite covers the call record, the roster, skins and definitions, audio paths, MCP tools and resources, pages, config, packaging. Tests that touch STT or TTS models need downloads; they are not part of an offline run. Tests are named for the behavior they prove. Formatting scope is `src tests scripts`; `docs` is excluded because Markdown plans are historical records.
 
+## Benchmarks
+
+```bash
+uv run python -m ziomek.cli benchmark run tts --tts-models "pocket_tts/english_2m_refl_2026-10,kokoro_onnx" --store
+uv run python -m ziomek.cli benchmark list
+uv run python -m ziomek.cli benchmark diff <run_a> <run_b>
+```
+
+`benchmark run tts` speaks a line through a voice of a speech model and hears it back through a hearing model, and answers how much of the line survived as a Levenshtein ratio and a word error rate; `benchmark run stt` does the same for the hearing side; `list` and `diff` read what was kept. [BENCHMARK.md](BENCHMARK.md) states each flag with its default, holds the numbers this machine has produced, and says how much weight each of them carries — which matters, because two of the runs on disk hold one line each.
+
 ## Project Layout
 
 ```text

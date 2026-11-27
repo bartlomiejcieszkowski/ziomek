@@ -1,0 +1,79 @@
+# Benchmarks
+
+Three things are measured here, and they answer three different questions. Which words survive a voice, what a
+call costs, and whether one run of either is better than another. How a voice sounds is not measured; that stays
+a person's evidence.
+
+## What answers which question
+
+| Question | What answers it |
+| --- | --- |
+| Do the words survive being spoken and heard back? | `ziomek benchmark run tts` — text is spoken by a voice of a speech model, transcribed by a hearing model, and scored as a Levenshtein ratio (`lev`) and a word error rate (`wer`). |
+| How well does a hearing model do on this voice's output? | `ziomek benchmark run stt` — the same round trip taken across engines, models, voices and categories. |
+| Is this run better than that one? | `ziomek benchmark list` and `ziomek benchmark diff <a> <b>` read what was stored under `benchmarks/`. |
+| What does a call cost, per family? | Measured by asking each family directly, in [docs/superpowers/specs/2026-11-25-two-more-speech-families-design.md](docs/superpowers/specs/2026-11-25-two-more-speech-families-design.md), section "Measured on this machine, 2026-11-26". |
+
+A score always names the speech model, the voice, the hearing model, the category and the line it measured — the
+line is printed in full, so a row that looks wrong can be looked at rather than argued about.
+
+## The commands, as `--help` answers them
+
+```bash
+uv run python -m ziomek.cli benchmark run tts \
+  --tts-models "pocket_tts/english_2m_refl_2026-10,kokoro_onnx" \
+  --voices af_heart cosette --stt-models tiny base --iterations 3 --store
+```
+
+| Flag | Default | Says |
+| --- | --- | --- |
+| `--tts-models` | nothing stated, so the run's own configured models answer | Which speech models to measure, asked of their families by name; several separated by commas, or written `family/model`. `ziomek --list-tts-models` answers the words. |
+| `--voices` | `cosette default` | Which voices of those models to speak. |
+| `--stt-models` | `tiny tiny.en base base.en small small.en` | Which hearing models do the listening. |
+| `--categories` | `simple complex names numbers technical long` | Which kinds of sentence to use. |
+| `--iterations` | 3 | How many times each line is taken. |
+| `--output`, `--output-dir` | none, none | Where the CSV goes, and where the WAV files are kept for a person to hear. |
+| `--store`, `--store-dir` | off, `benchmarks` | Whether to keep the run for comparison, and in which folder. |
+
+`benchmark run stt` takes the same flags apart from `--tts-models`, and its `--iterations` defaults to 1.
+
+The number of takes is not decoration. One take of one sentence came back as `lev 0.8367` on one run and
+`0.9020` on another, while the gap this whole exercise exists to read — the same sentence through two Pocket TTS
+models — was `0.96` against `0.90`. A single take is therefore worth less than the difference a person is here to
+look for, which is why a line is taken three times.
+
+A stored run carries the machine with it, so two runs that disagree can be told apart: Python and platform, the
+`pocket-tts`, `faster-whisper`, `realtimestt` and `torch` versions, the git commit and branch, and — since this
+week — the speech models under `tts_models` and the hearing models under `stt_models`. A plain `--models` on
+`python -m ziomek.benchmark.store save` is refused rather than guessed at, because it could not say which kind it
+named.
+
+## Results we hold, and what they are worth
+
+Only `benchmarks/` in the working tree holds results, and that folder is gitignored. So the numbers are written
+down here instead of being left to one machine, and the table states how thin each one is.
+
+Hearing `tiny` listen to one line spoken by `cosette`, from 2026-10-18, commit `60bdcc12` on `main`, Python
+3.12.11 on Windows with pocket-tts 3.3.0, faster-whisper 1.2.1, realtimestt 1.1.2 and torch 2.14.0:
+
+| Stored run | Category | `lev` | `wer` |
+| --- | --- | --- | --- |
+| `20261018T121742Z` | simple | 0.9000 | 0.2000 |
+| `20261018T121743Z` | simple | 0.9500 | 0.1000 |
+
+Those two rows hold one line each, so they are two samples of one sentence and nothing more: they show the store
+working, not a ranking. **No run made with several models, several voices and three takes per line has been kept
+on this machine yet.** That is the measurement this file would most like to hold, and `--store` is what makes it
+hold.
+
+What a call costs, measured 2026-11-26 on one Windows box, CPU only, torch CPU build. One line — "The machine
+stops, and the world goes quiet." — spoken once per voice:
+
+| Voice asked of | Call at first ask | Audio back |
+| --- | --- | --- |
+| `cosette@pocket_tts/english_2m_refl_2026-10` | 0.29 s | 2.96 s, 284,218 bytes |
+| `af_heart@kokoro_onnx` | 0.57 s | 2.64 s, 253,114 bytes |
+| `af_bella@kokoro_onnx` | 0.47 s | 2.75 s, 264,182 bytes |
+
+All three answered 24000 Hz mono. What is not shown in that table and is in the spec: the ONNX family took
+**1.62 s** to load its files and answered **54** voices; the torch family took **124.75 s** including its
+download; a second call on a warm family cost **0.18 s** against **1.10 s**.
