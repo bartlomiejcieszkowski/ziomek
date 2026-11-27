@@ -541,21 +541,27 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     if store:
         from ziomek.benchmark.store import create_run, save_run
 
-        # Collect unique STT models and voices from the rows which were spoken
+        # The models and voices behind the rows which were spoken. A kept run has to say what made its
+        # audio: two speech models measured in one run land in one list otherwise, and a figure read back
+        # later belongs to neither of them.
         spoke_rows = [r for r in all_results if r["spoke"]]
         answered_stt_models = sorted({r["stt_model"] for r in spoke_rows})
+        answered_speech_models = sorted({r["tts_model"] for r in spoke_rows})
         tts_voices = sorted({r["voice"] for r in spoke_rows})
 
         run = create_run(
             results=[
                 {
                     "model": r["stt_model"],
+                    "tts_model": r["tts_model"],
+                    "voice": r["voice"],
                     "category": r["category"],
                     "levenshtein": r["levenshtein"],
                     "wer": r["wer"],
                 }
                 for r in spoke_rows
             ],
+            tts_models=answered_speech_models,
             stt_models=answered_stt_models,
             tts_voices=tts_voices,
         )
