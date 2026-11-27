@@ -275,13 +275,53 @@ def create_run(
     )
 
 
+def _reads_as_the_same_measurement(path: Path, run: BenchmarkRun) -> bool:
+    """Whether a file holds this measurement, saved earlier, rather than a different one."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            held = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return False
+    return held.get("run_id") == run.run_id and held.get("timestamp") == run.timestamp
+
+
+def _file_for(store: Path, run: BenchmarkRun) -> Path:
+    """Where this measurement is kept.
+
+    A run id comes from a one-second clock, so two measurements taken in the same second can be handed
+    the same one, and only the timestamp — which carries microseconds — tells them apart. They cannot be
+    kept in one file, since the second would erase the first and the store would say it never happened, so
+    a newcomer whose name is already held by another measurement takes a numbered name. The same id and
+    the same timestamp is this measurement being saved again, and it goes back where it was.
+    """
+    candidate = run.run_id
+    taken = 2
+    while True:
+        path = store / f"{candidate}.json"
+        if not path.exists():
+            return path
+        if _reads_as_the_same_measurement(path, run):
+            return path
+        candidate = f"{run.run_id}-{taken}"
+        taken += 1
+
+
 def save_run(run: BenchmarkRun, store_dir: str = "benchmarks") -> Path:
     """Save a benchmark run to disk."""
     store = Path(store_dir)
     store.mkdir(parents=True, exist_ok=True)
 
-    # Save individual run
-    run_path = store / f"{run.run_id}.json"
+    # The file is settled before anything is written, since the name this run was given may belong to
+    # another measurement. The run then carries the name it is kept under, so a reader, the index and the
+    # file agree on one name.
+    run_path = _file_for(store, run)
+    if run_path.stem != run.run_id:
+        logger.warning(
+            "The name %s was already held by another measurement, so this one is kept as %s",
+            run.run_id,
+            run_path.stem,
+        )
+    run.run_id = run_path.stem
     try:
         with open(run_path, "w") as f:
             json.dump(run.to_dict(), f, indent=2)
@@ -298,6 +338,9 @@ def save_run(run: BenchmarkRun, store_dir: str = "benchmarks") -> Path:
                 index = json.load(f)
         except (OSError, json.JSONDecodeError):
             index = []
+    # A run saved again is the same measurement kept again, so its entry moves to the front instead of
+    # joining itself: an index holding one run twice makes `benchmark list` read one run as several.
+    index = [entry for entry in index if entry.get("run_id") != run.run_id]
     index.insert(0, {"run_id": run.run_id, "timestamp": run.timestamp})
     try:
         with open(index_path, "w") as f:
