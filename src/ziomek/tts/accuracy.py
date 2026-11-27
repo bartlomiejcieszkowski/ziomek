@@ -331,6 +331,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     store_dir: str = "benchmarks",
     log_level: str = "INFO",
     tts_models: list[str] | str | None = None,
+    cache_dir: str | None = None,
 ) -> list[dict[str, Any]]:
     import sys
 
@@ -349,6 +350,13 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
             default=None,
             help="TTS models to measure, asked of the engine by name, several separated by commas "
             "(ziomek --list-tts-models)",
+        )
+        parser.add_argument(
+            "--cache-dir",
+            type=str,
+            default=None,
+            help="Directory holding the model weights this measurement asks for, where a family that "
+            "speaks from files on disk keeps them",
         )
         parser.add_argument(
             "--stt-models",
@@ -408,6 +416,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         store_dir = args.store_dir
         log_level = args.log_level
         tts_models = args.tts_models
+        cache_dir = args.cache_dir
     else:
         # Use defaults for any None values
         if voices is None:
@@ -437,14 +446,18 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     print(f"STT models: {', '.join(stt_models)}")
     print(f"Categories: {', '.join(categories)}")
     print(f"Iterations: {iterations}")
+    if cache_dir:
+        print(f"Cache directory: {cache_dir}")
     if output_dir:
         Path(output_dir).mkdir(parents=True, exist_ok=True)
         print(f"WAV output directory: {output_dir}")
     print()
 
     # The models this benchmark was asked for, brought up here rather than by a running app, since a
-    # person runs this tool directly and it may name several at once on purpose.
-    speech, _ = build_speech(models=named_speech_models, allow_several=True)
+    # person runs this tool directly and it may name several at once on purpose. Where the weights are
+    # held has to be said here: this tool reads no settings and no environment, and a family which
+    # speaks from files on disk asks for that directory or reports that it has none.
+    speech, _ = build_speech(models=named_speech_models, allow_several=True, cache_dir=cache_dir)
     for problem in speech.bring_up():
         logger.warning("A model named for the benchmark could not be spoken with: %s", problem)
 
