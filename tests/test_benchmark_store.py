@@ -331,7 +331,7 @@ class TestStoreCLI:
             "store.py",
             "save",
             str(result_file),
-            "--models",
+            "--stt-models",
             "tiny",
             "--voices",
             "cosette",
@@ -350,7 +350,7 @@ class TestStoreCLI:
         result_file = tmp_path / "bad.json"
         result_file.write_text("not json {{{", encoding="utf-8")
         old_argv = sys.argv
-        sys.argv = ["store.py", "save", str(result_file), "--models", "tiny", "--store-dir", str(tmp_path)]
+        sys.argv = ["store.py", "save", str(result_file), "--stt-models", "tiny", "--store-dir", str(tmp_path)]
         try:
             main()
         finally:
@@ -386,7 +386,7 @@ class TestStoreCLI:
             "store.py",
             "save",
             str(result_file),
-            "--models",
+            "--stt-models",
             "tiny",
             "--voices",
             "cosette",
@@ -442,7 +442,7 @@ class TestStoreCLI:
             "store.py",
             "save",
             str(results1),
-            "--models",
+            "--stt-models",
             "tiny",
             "--voices",
             "cosette",
@@ -458,7 +458,7 @@ class TestStoreCLI:
             "store.py",
             "save",
             str(results2),
-            "--models",
+            "--stt-models",
             "tiny",
             "--voices",
             "cosette",
