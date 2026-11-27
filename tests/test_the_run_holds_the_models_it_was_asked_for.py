@@ -245,3 +245,37 @@ def test_a_model_that_cannot_come_up_is_stated_as_failed_rather_than_stopping_th
     assert "english_24l_2026-10" in problems[0]
     assert "no weights" in problems[0]
     assert any("could not be loaded" in record.message for record in caplog.records)
+
+
+def test_a_model_written_as_it_is_printed_reaches_the_family_it_was_printed_with():
+    """A name copied from the printed model list carries its family at the end, and that family answers.
+
+    The lists print `model@family`, while a name asked of a family is written `family/model`. A word
+    taken from the printed list is the same model, so it must reach the same family rather than the
+    first one here.
+    """
+    asked_for: list[str | None] = []
+
+    class _Family:
+        engine = "kokoro_onnx"
+
+        def installed(self):
+            return True
+
+        def make(self, model, cache_dir=None):
+            asked_for.append(model)
+            return an_instance(engine="kokoro_onnx", model=model)
+
+    with patch("ziomek.tts.speech.families", return_value=[_Family()]):
+        speech, _ = build_speech(["kokoro-v1.0@kokoro_onnx"], allow_several=True)
+
+    assert asked_for == ["kokoro-v1.0"], (
+        f"the ONNX family was asked for {asked_for}, so a printed name reached some other family"
+    )
+    assert speech.instances[0].key == "kokoro_onnx/kokoro-v1.0"
+
+
+def test_a_model_written_as_it_is_printed_with_no_family_here_says_so():
+    """A printed name whose family is not here is a wrong word, not a model for the first family here."""
+    with pytest.raises(ValueError, match="nope names an engine this app does not answer"):
+        build_speech(["something@nope"], allow_several=True)
