@@ -38,7 +38,7 @@ def test_the_model_named_for_a_benchmark_is_the_one_asked_of_the_engine(tmp_path
     """The word naming a model reaches the ask that brings it up."""
     held = _AskedModel()
 
-    def built(models, allow_several):
+    def built(models, allow_several, make=None, cache_dir=None):
         held.model_name = models[0]
         held.key = f"pocket_tts/{models[0]}"
         return _HeldRun(held), []
