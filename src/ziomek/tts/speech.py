@@ -174,6 +174,23 @@ class Speech:
         return True
 
 
+def _family_and_model(word: str) -> tuple[str, str | None]:
+    """The family a model word states, and the model it states within that family.
+
+    A name is written `family/model` when a person states the family first, and read back as
+    `model@family` from what the lists print, so both spellings name one model of one family. A bare
+    word states no family: it is either a family whose own default answers, or a model with no family
+    stated, which the first family here answers.
+    """
+    engine, slash, rest = word.partition("/")
+    if slash:
+        return engine, rest or None
+    model, at, suffix = word.rpartition("@")
+    if at:
+        return suffix, model or None
+    return word, None
+
+
 def build_speech(
     models: list[str],
     allow_several: bool,
@@ -182,9 +199,9 @@ def build_speech(
 ) -> tuple[Speech, list[str]]:
     """The speech a run should hold, and the words about anything that could not be had.
 
-    A model is asked of the family named in its own name, or of the first family here when no engine
-    was stated. A model that cannot be had is kept as an answer about what went wrong, rather than
-    tried again for each say.
+    A model is asked of the family named in its own name, written either `family/model` or the way the
+    lists print it as `model@family`, or of the first family here when no family is stated. A model that
+    cannot be had is kept as an answer about what went wrong, rather than tried again for each say.
     """
     known = families()
     problems: list[str] = []
@@ -205,19 +222,18 @@ def build_speech(
     held: list[SpeechInstance] = []
     for name in named or [None]:
         word = name or ""
-        engine, slash, rest = word.partition("/")
-        named_family = next((item for item in known if item.engine == engine), None)
-        if slash:
-            family, asked_for = named_family, rest
-        elif named_family is not None:
-            # A word that is an engine states no model, and the engine's own default answers.
-            family, asked_for = named_family, None
-        else:
-            family, asked_for = known[0], word or None
-        if family is None:
+        stated_engine, asked_for = _family_and_model(word)
+        family = next((item for item in known if item.engine == stated_engine), None)
+        if family is not None:
+            # A word whose first or last part is a family here asks that family; stating a family and no
+            # model in it leaves the family's own default to answer.
+            pass
+        elif "/" in word or "@" in word:
             # A name stating an engine no family file here answers is a wrong word rather than an
             # empty run: saying so stops the start-up instead of holding a model that never speaks.
-            raise ValueError(f"{engine} names an engine this app does not answer, so {name} names no model")
+            raise ValueError(f"{stated_engine} names an engine this app does not answer, so {name} names no model")
+        else:
+            family, asked_for = known[0], word or None
         try:
             if make is not None:
                 instance = make(asked_for)
