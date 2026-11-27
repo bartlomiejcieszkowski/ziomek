@@ -35,6 +35,7 @@ class BenchmarkRun:
     os_release: str = ""
     # hostname: str = ""  # Identifiable — comment out for shared reports
     # Model info
+    tts_models: list[str] = field(default_factory=list)
     stt_models: list[str] = field(default_factory=list)
     stt_engines: list[str] = field(default_factory=list)
     tts_voices: list[str] = field(default_factory=list)
@@ -212,6 +213,7 @@ def _get_audio_info(backend: str = "", device: str = "") -> dict[str, Any]:
 
 def create_run(
     results: list[dict[str, Any]],
+    tts_models: list[str] | None = None,
     stt_models: list[str] | None = None,
     stt_engines: list[str] | None = None,
     tts_voices: list[str] | None = None,
@@ -251,6 +253,7 @@ def create_run(
         cpu_brand=cpu_brand,
         os_release=platform.release(),
         # hostname=socket.gethostname(),  # Identifiable
+        tts_models=tts_models or [],
         stt_models=stt_models or [],
         stt_engines=stt_engines or [],
         tts_voices=tts_voices or [],
@@ -437,7 +440,8 @@ def main() -> None:
     # save
     save_parser = sub.add_parser("save", help="Save benchmark results")
     save_parser.add_argument("file", help="JSON file with results")
-    save_parser.add_argument("--models", nargs="+", default=None)
+    save_parser.add_argument("--tts-models", nargs="+", default=None)
+    save_parser.add_argument("--stt-models", nargs="+", default=None)
     save_parser.add_argument("--engines", nargs="+", default=None)
     save_parser.add_argument("--voices", nargs="+", default=None)
     save_parser.add_argument("--store-dir", default="benchmarks")
@@ -464,7 +468,8 @@ def main() -> None:
         results = data.get("results", [])
         run = create_run(
             results=results,
-            stt_models=args.models,
+            tts_models=args.tts_models,
+            stt_models=args.stt_models,
             stt_engines=args.engines,
             tts_voices=args.voices,
         )
@@ -474,7 +479,10 @@ def main() -> None:
     elif args.command == "list":
         runs = list_runs(store_dir=args.store_dir)
         for r in runs:
-            print(f"{r.run_id}  {r.timestamp}  git:{r.git_commit}  models:{','.join(r.stt_models)}")
+            print(
+                f"{r.run_id}  {r.timestamp}  git:{r.git_commit}"
+                f"  speech:{','.join(r.tts_models) or '-'}  hearing:{','.join(r.stt_models) or '-'}"
+            )
 
     elif args.command == "diff":
         diff = diff_runs(args.run_a, args.run_b, store_dir=args.store_dir)
