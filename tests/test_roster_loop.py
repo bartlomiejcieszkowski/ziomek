@@ -49,7 +49,6 @@ def test_the_check_runs_while_the_server_is_running():
 
     settings = Settings(
         no_gamepad=True,
-        no_browser=True,
         no_stt=True,
         roster_pool=[("John A.", "alice")],
         roster_quiet_for=5,

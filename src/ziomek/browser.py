@@ -25,12 +25,12 @@ def print_page_urls(settings: Settings) -> None:
 
 
 def open_view_page(settings: Settings) -> bool:
-    """Open the roster page unless opening is disabled.
+    """Open the roster page when the run was told to open it.
 
-    Returns True when the page was opened, False when it was skipped (no_browser)
-    or the browser could not be opened.
+    Returns True when the page was opened, False when the run did not ask for a page
+    (`open_browser`) or the browser could not be opened.
     """
-    if settings.no_browser:
+    if not settings.open_browser:
         return False
 
     url = view_page_url(settings)

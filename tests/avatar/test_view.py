@@ -22,7 +22,7 @@ def client():
     from ziomek.config import Settings
     from ziomek.server import create_app
 
-    settings = Settings(no_gamepad=True, no_stt=True, no_browser=True)
+    settings = Settings(no_gamepad=True, no_stt=True)
     app = create_app(settings=settings, dev_mode=False)
     app.include_router(router)
     with TestClient(app) as test_client:

@@ -35,7 +35,9 @@ class Settings(BaseModel):
     audio_device: str | int | None = None
     host: str = "localhost"
     no_gamepad: bool = False
-    no_browser: bool = False
+    # A page is opened in the local browser only when a run asks for it, because a page a run opens on
+    # its own cannot be closed by the run that opened it.
+    open_browser: bool = False
     no_stt: bool = False
     stt_engine: str = "faster_whisper"
     stt_model: str = "tiny.en"
@@ -147,7 +149,7 @@ class Settings(BaseModel):
         voice: str | None = None,
         cache_dir: str | None = None,
         host: str | None = None,
-        no_browser: bool | None = None,
+        open_browser: bool | None = None,
         no_gamepad: bool | None = None,
         no_stt: bool | None = None,
         stt_engine: str | None = None,
@@ -165,7 +167,7 @@ class Settings(BaseModel):
         cli_backend_val = cli_backend or env_backend_val
         cli_device_val = cli_device if cli_device is not None else env_device_val
         cli_host_val = host if host is not None else (cli_host if cli_host is not None else env_host_val)
-        no_browser_val = no_browser if no_browser is not None else file_settings.no_browser
+        open_browser_val = open_browser if open_browser is not None else file_settings.open_browser
         no_gamepad_val = no_gamepad if no_gamepad is not None else file_settings.no_gamepad
         no_stt_val = no_stt if no_stt is not None else file_settings.no_stt
         stt_engine_val = stt_engine or file_settings.stt_engine
@@ -183,7 +185,7 @@ class Settings(BaseModel):
             tts_model=named_tts_models(tts_model) or file_settings.tts_model,
             voice=voice or file_settings.voice,
             cache_dir=cache_dir or file_settings.cache_dir,
-            no_browser=no_browser_val,
+            open_browser=open_browser_val,
             no_gamepad=no_gamepad_val,
             no_stt=no_stt_val,
             stt_engine=stt_engine_val,
@@ -221,8 +223,8 @@ class Settings(BaseModel):
 # audio_device:
 
 # Client settings
-# Do not open the served page in the browser on startup
-# no_browser: false
+# Open the served page in the browser once the server has started (--browser on the command line)
+# open_browser: false
 # Do not poll gamepad buttons
 # no_gamepad: false
 
