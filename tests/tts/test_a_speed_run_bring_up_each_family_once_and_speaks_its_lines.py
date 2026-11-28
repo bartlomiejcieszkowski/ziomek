@@ -90,3 +90,18 @@ def test_a_voice_no_family_holds_is_named_as_not_measured(monkeypatch):
             "detail": "no such voice name in fake_tts",
         }
     ]
+
+
+def test_a_voice_the_family_reports_as_a_record_is_still_spoken(monkeypatch):
+    """A family answers voices() with records, while a run is asked for a voice by name."""
+    from ziomek.tts.engines import Voice
+
+    holding = Instance([Voice(name="cosette", engine="fake_tts", model="fake-model")])
+    monkeypatch.setattr(speed, "family_named", lambda word: holding if word == "fake_tts" else None)
+
+    result = speed.measure_speed(
+        models=["fake_tts/fake-model"], voices=["cosette"], categories=["simple"], iterations=1
+    )
+
+    assert [row["voice"] for row in result["rows"]] == ["cosette"]
+    assert result["not_measured"] == []
