@@ -75,7 +75,7 @@ def scaffold_cmd(args):
 
 
 def benchmark_list_cmd(args):
-    from ziomek.benchmark.store import list_runs
+    from ziomek.benchmark.store import list_runs, why_a_run_measured_nothing
 
     runs = list_runs(store_dir=args.store_dir)
     if not runs:
@@ -84,7 +84,12 @@ def benchmark_list_cmd(args):
     print(f"\n{'Run ID':<36} {'Timestamp':<22} {'Git Commit':<12} {'Models'}")
     print("-" * 100)
     for r in runs:
-        models_str = ",".join(r.stt_models) if r.stt_models else "—"
+        if r.measured_nothing:
+            # A run which holds no figures is named as such, because a blank field here reads like a run
+            # which has not filled itself in yet.
+            models_str = f"measured nothing ({why_a_run_measured_nothing(r)})"
+        else:
+            models_str = ",".join(r.stt_models) if r.stt_models else "—"
         print(f"{r.run_id:<36} {r.timestamp:<22} {r.git_commit:<12} {models_str}")
 
 

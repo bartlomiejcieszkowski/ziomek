@@ -461,6 +461,10 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     for problem in speech.bring_up():
         logger.warning("A model named for the benchmark could not be spoken with: %s", problem)
 
+    stt_engine = None
+    # A listener which never came up is remembered rather than dropped: every model can be ready and still
+    # measure nothing, and a kept run has to be able to say that the hearing never happened.
+    listener_failure = ""
     try:
         from ziomek.stt import STTEngine
 
@@ -468,7 +472,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         stt_engine.start_from_file()
     except Exception as e:
         logger.warning("STT engine failed to start: %s — running TTS-only mode", e)
-        stt_engine = None
+        listener_failure = str(e)
 
     all_results: list[dict[str, Any]] = []
 
@@ -549,6 +553,18 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         answered_speech_models = sorted({r["tts_model"] for r in spoke_rows})
         tts_voices = sorted({r["voice"] for r in spoke_rows})
 
+        # What was asked, which is not always what answered, and what stood in the way. A run with no
+        # figures is kept anyway, since the store is what a reader holds; without these two fields it
+        # would look as though no measurement had been attempted.
+        asked_speech_models = list(named_speech_models) or sorted(instance.key for instance in speech.instances)
+        not_measured: list[dict[str, str]] = [
+            {"tts_model": instance.key, "state": instance.state, "detail": instance.detail}
+            for instance in speech.instances
+            if not any(row["tts_model"] == instance.key and row["spoke"] for row in all_results)
+        ]
+        if listener_failure:
+            not_measured.append({"listener": listener_failure, "state": "failed", "detail": listener_failure})
+
         run = create_run(
             results=[
                 {
@@ -564,6 +580,8 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
             tts_models=answered_speech_models,
             stt_models=answered_stt_models,
             tts_voices=tts_voices,
+            speech_models_asked=asked_speech_models,
+            not_measured=not_measured,
         )
         path = save_run(run, store_dir=store_dir)
         print(f"\nBenchmark result saved to: {path}")
