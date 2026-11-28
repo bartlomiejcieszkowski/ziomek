@@ -57,6 +57,17 @@ class BenchmarkRun:
     git_branch: str = ""
     # Results
     results: list[dict[str, Any]] = field(default_factory=list)
+    # What was asked of a measurement which spoke nothing, and what came back instead. `tts_models` and
+    # `stt_models` stay the models which answered, since a figure read out of a run belongs to those; the
+    # words a person typed reach the file here instead, so a reader holding only the files can tell an
+    # attempt from an absence.
+    speech_models_asked: list[str] = field(default_factory=list)
+    not_measured: list[dict[str, str]] = field(default_factory=list)
+
+    @property
+    def measured_nothing(self) -> bool:
+        """Whether this run holds no figures at all."""
+        return not self.results
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -217,6 +228,8 @@ def create_run(
     stt_models: list[str] | None = None,
     stt_engines: list[str] | None = None,
     tts_voices: list[str] | None = None,
+    speech_models_asked: list[str] | None = None,
+    not_measured: list[dict[str, str]] | None = None,
     *,
     stt_engine_name: str = "",
     stt_model_name: str = "",
@@ -255,6 +268,8 @@ def create_run(
         # hostname=socket.gethostname(),  # Identifiable
         tts_models=tts_models or [],
         stt_models=stt_models or [],
+        speech_models_asked=speech_models_asked or [],
+        not_measured=not_measured or [],
         stt_engines=stt_engines or [],
         tts_voices=tts_voices or [],
         stt_engine_name=stt_engine_name,
@@ -350,6 +365,15 @@ def save_run(run: BenchmarkRun, store_dir: str = "benchmarks") -> Path:
 
     logger.info("Saved benchmark run: %s → %s", run.run_id, run_path)
     return run_path
+
+
+def why_a_run_measured_nothing(run: BenchmarkRun) -> str:
+    """The first reason a kept run can give for holding no figures."""
+    for entry in run.not_measured:
+        stated = entry.get("tts_model") or entry.get("listener") or "a model"
+        detail = entry.get("detail") or entry.get("state") or ""
+        return f"{stated}: {detail}".strip(": ")
+    return "no reason stated"
 
 
 def load_run(run_id: str, store_dir: str = "benchmarks") -> BenchmarkRun | None:
@@ -522,10 +546,12 @@ def main() -> None:
     elif args.command == "list":
         runs = list_runs(store_dir=args.store_dir)
         for r in runs:
-            print(
-                f"{r.run_id}  {r.timestamp}  git:{r.git_commit}"
-                f"  speech:{','.join(r.tts_models) or '-'}  hearing:{','.join(r.stt_models) or '-'}"
+            stated = (
+                f"measured nothing ({why_a_run_measured_nothing(r)})"
+                if r.measured_nothing
+                else f"speech:{','.join(r.tts_models) or '-'}  hearing:{','.join(r.stt_models) or '-'}"
             )
+            print(f"{r.run_id}  {r.timestamp}  git:{r.git_commit}  {stated}")
 
     elif args.command == "diff":
         diff = diff_runs(args.run_a, args.run_b, store_dir=args.store_dir)
