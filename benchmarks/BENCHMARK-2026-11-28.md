@@ -84,7 +84,8 @@ which is true of it and cannot be improved after the fact.
 A kept run is a JSON file in this folder; **the JSON files are gitignored** so that machine-bound measurements do
 not arrive as noise in a pull request, which is why the figures worth reading are written down here as well.
 
-Hearing `tiny` listen to one line spoken by `cosette`, from 2026-10-18, commit `60bdcc12` on `main`, Python
+The oldest kept runs are single takes. Hearing `tiny` listen to one line spoken by `cosette`, from 2026-10-18, commit
+`60bdcc12` on `main`, Python
 3.12.11 on Windows with pocket-tts 3.3.0, faster-whisper 1.2.1, realtimestt 1.1.2 and torch 2.14.0:
 
 | Stored run | Category | `lev` | `wer` |
@@ -112,15 +113,86 @@ rows is three takes of one line, not twelve. Read as: about five or six characte
 and roughly one word in five was wrong or extra — concentrated in the sentence carrying a project name, which is
 where a hearing model is most likely to be guessing.
 
-The one Kokoro measurement held so far is one take, so it is quoted as one take and not compared: `af_heart`
-through `kokoro_onnx`, heard by `tiny`, on the `simple` category — **`lev 1.0000`, `wer 0.0000`**.
+## A voice against a voice: `cosette` on Pocket TTS, `af_heart` on Kokoro ONNX
+
+The first run that compares two families, kept 2026-11-28 as `20261128T084228Z`, at commit `8b42edd3` on `dev`. Both
+were asked in one process, three categories, three takes each, heard by `tiny` and by `base` — **48 rows that spoke**,
+12 per voice per hearing model. Asked as:
+
+```bash
+uv run --no-sync python -m ziomek.cli benchmark run tts \
+  --tts-models "pocket_tts/english_2m_refl_2026-10,kokoro_onnx" \
+  --voices cosette af_heart --stt-models tiny base --categories simple names long --iterations 3 \
+  --cache-dir "C:/Users/Bart/AppData/Local/ziomek/cache" --store --store-dir benchmarks
+```
+
+The machine carried with the run: Windows 11, Python 3.12.11, pocket-tts **4.0.1**, faster-whisper 1.2.1,
+realtimestt 1.1.2, torch 2.14.0, an Intel Core Ultra 7 with 20 logical processors.
+
+`lev / wer`, each a mean over three takes:
+
+| The line | `cosette` on Pocket TTS, heard by `tiny` | same, heard by `base` | `af_heart` on Kokoro ONNX, heard by `tiny` | same, heard by `base` |
+| --- | --- | --- | --- | --- |
+| `simple` — "Hello, how are you today?" | 1.0000 / 0.0000 | 1.0000 / 0.0000 | 1.0000 / 0.0000 | 1.0000 / 0.0000 |
+| `names` — "My name is Ziomek and I am a humanize AI project." | 0.8920 / 0.1818 | 0.8857 / 0.2121 | 0.9020 / 0.1818 | **0.9600** / 0.1818 |
+| `long` line 1 — the sentence beginning "Ziomek is a humanize AI project…" | 0.9244 / 0.4815 | 0.9296 / 0.2099 | 0.9433 / 0.3704 | **0.9590** / 0.3704 |
+| `long` line 2 — the sentence beginning "It was thus that she opened her prison…" | 0.9639 / 0.1097 | 0.9639 / 0.1118 | 0.9756 / 0.0860 | **0.9763** / **0.0849** |
+| **all twelve takes** | 0.9451 / 0.1933 | 0.9448 / **0.1334** | 0.9552 / **0.1595** | **0.9738** / 0.1593 |
+
+Read as: **Kokoro's `af_heart` came back the more faithful of the two on characters in every category that was not
+already perfect, under both hearing models** — a hundredth or two of `lev`, which is a few characters in a thousand,
+not a different league. Word errors split, and the split is the interesting part: with `tiny` listening Kokoro is
+ahead (`0.1595` against `0.1933`), with `base` listening Pocket TTS is ahead (`0.1334` against `0.1593`). Under
+`base` the whole of Pocket TTS's lead comes from one line — its `long` line 1 came back with a fifth of the words
+wrong against Kokoro's third, and Kokoro's win on `names` was not enough to cover that. Under `tiny` the same line
+is where Pocket TTS loses it, at `0.4815`. So the honest statement is that **neither voice is better at words; they
+fail on different lines**, and three takes of one sentence cannot tell whether that line is a habit or an accident.
+
+Speaking speed, from the same run — audio seconds produced per wall second spent speaking, summed over its twelve
+takes:
+
+| | heard by `tiny` | heard by `base` |
+| --- | --- | --- |
+| Pocket TTS `cosette`, 373 s of audio | **12.5× realtime** | 11.8× realtime |
+| Kokoro ONNX `af_heart`, 363 s of audio | 4.4× realtime | **6.8× realtime** |
+
+Which agrees with the cost section below: Pocket TTS produces a second of speech for roughly a thirtieth of the
+processor time either Kokoro spends. Read these two columns as an order of magnitude and not as a stopwatch, though
+— speaking was timed inside the same process that held the hearing model, and Kokoro's figures move more between
+hearing models than they should (14.2 s for one line under `base`, 23.2 s under `tiny`), so some of that is the two
+models sharing the machine rather than the voice being slower.
 
 ## What these runs do not answer
 
-The 2026-11-27 run is one voice of one model, so it ranks nothing — a voice and a model that were compared to it
-are the point of the next run. `simple` came through perfectly under both hearing models, which says the short
-ordinary sentence is not where trouble lives, and `names`, where the project's own word is spoken, came back worse
-under `base` than under `tiny`, which is the kind of thing three takes of one line cannot explain.
+The 2026-11-27 run is one voice of one model, so it ranks nothing on its own.
+
+The 2026-11-28 comparison ranks **a voice together with its model**, which is not the same claim: `af_heart` is one
+of 54 voices Kokoro ONNX answers, `cosette` one of the 27 Pocket TTS ships, and another voice of either family could
+move these figures about as much as the families differ. A comparison within a family — `af_heart` against
+`af_bella`, say — is the run that would separate the two.
+
+Three takes each also leaves differences of a hundredth or two on a single sentence unsettled; they are quoted
+because they are the figures a store reader sees, not because three takes settle them. `simple` came through
+perfectly under both hearing models and both families, which says the short ordinary sentence is not where trouble
+lives; every difference here lives in `names` and in `long` line 1, the two sentences carrying the project's own
+word.
+
+## What a voice a family does not have leaves behind
+
+Asking `af_heart` of Pocket TTS and `cosette` of Kokoro ONNX was expected to make four combinations and made two.
+The failures were:
+
+- Pocket TTS 4.0.1 refused outright, because it reads an unknown voice as **voice cloning**: `We could not download
+  the weights for the model with voice cloning, but you're trying to use voice cloning. Without voice cloning, you
+  can use our catalog of voices ['cosette', 'marius', 'javert', …]` — reaching the cloning model needs accepting the
+  terms at `https://huggingface.co/kyutai/pocket-tts` and `uvx hf auth login`.
+- Kokoro ONNX answered `'cosette is not a file in the archive'`, which is its own voice list read as files.
+
+Both were printed while the run went by, and neither left a trace in the kept file: **no rows, and
+`not_measured: []`** — because each family did speak through its own voice, so a per-model reason had nothing to say.
+That is the narrow version of the thing you raised about runs that measure nothing: someone holding this folder can
+see that two of four combinations were attempted and know nothing about why two are absent. The fix would be
+`not_measured` entries per **(model, voice)** rather than per model, which is not written yet.
 
 ## What a call costs through the app
 
