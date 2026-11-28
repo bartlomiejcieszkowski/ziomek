@@ -57,6 +57,9 @@ class BenchmarkRun:
     git_branch: str = ""
     # Results
     results: list[dict[str, Any]] = field(default_factory=list)
+    # A run states what was measured, since a figure read out of a run means nothing without knowing
+    # what it was measured over. Runs written before this carry no kind and are read as accuracy.
+    kind: str = ""
     # What was asked of a measurement which spoke nothing, and what came back instead. `tts_models` and
     # `stt_models` stay the models which answered, since a figure read out of a run belongs to those; the
     # words a person typed reach the file here instead, so a reader holding only the files can tell an
@@ -230,6 +233,7 @@ def create_run(
     tts_voices: list[str] | None = None,
     speech_models_asked: list[str] | None = None,
     not_measured: list[dict[str, str]] | None = None,
+    kind: str = "",
     *,
     stt_engine_name: str = "",
     stt_model_name: str = "",
@@ -287,6 +291,7 @@ def create_run(
         git_commit=_get_git_info()[0],
         git_branch=_get_git_info()[1],
         results=results,
+        kind=kind,
     )
 
 
