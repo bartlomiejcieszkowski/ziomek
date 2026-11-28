@@ -95,6 +95,20 @@ def lines_for(categories: list[str] | None) -> list[tuple[str, str, str]]:
     return [line for line in SAMPLE_TEXTS if line[0] in wanted]
 
 
+def held_voice_names(instance) -> set[str]:
+    """The voice names an instance says it holds.
+
+    An instance answers `voices()` with `Voice` records, while the names a run is asked for and the names a
+    voice cache takes are plain strings, so the records are read for their names before they are compared.
+    A family which answers nothing is read as holding nothing rather than refusing every name.
+    """
+    names: set[str] = set()
+    for entry in instance.voices() or []:
+        name = getattr(entry, "name", None)
+        names.add(name if isinstance(name, str) else str(entry))
+    return names
+
+
 def measure_speed(
     models: list[str],
     voices: list[str],
@@ -142,7 +156,7 @@ def measure_speed(
             )
             continue
         cache = VoiceStateCache(instance)
-        held = set(instance.voices())
+        held = held_voice_names(instance)
         for voice in voices:
             if held and voice not in held:
                 not_measured.append(
