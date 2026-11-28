@@ -70,6 +70,40 @@ def test_a_speed_run_bring_up_once_and_speaks_each_line_per_voice(monkeypatch):
     assert len(result["bring_up"]) == 1
 
 
+def test_a_family_asked_for_by_its_own_word_is_the_one_brought_up(monkeypatch):
+    """A name with no engine word goes to the family it names, not to the first one here."""
+    asked = Instance(["af_heart"])
+    asked.engine = "other_tts"
+    first_here = Instance(["cosette"])
+    monkeypatch.setattr(speed, "installed_families", lambda: [first_here, asked])
+
+    result = speed.measure_speed(models=["other_tts"], voices=["af_heart"], categories=["simple"], iterations=1)
+
+    assert [row["voice"] for row in result["rows"]] == ["af_heart"]
+    assert asked.loaded == 1
+    assert first_here.loaded == 0
+
+
+def test_a_bare_model_name_reaches_the_family_that_lists_it(monkeypatch):
+    """A name with no engine word still goes to a family which says it holds that model."""
+
+    class Listing(Instance):
+        engine = "second_tts"
+        key = "second_tts/only_here_model"
+
+        def models(self):
+            return ["only_here_model"]
+
+    listing = Listing(["cosette"])
+    first_here = Instance(["cosette"])
+    monkeypatch.setattr(speed, "installed_families", lambda: [first_here, listing])
+
+    result = speed.measure_speed(models=["only_here_model"], voices=["cosette"], categories=["simple"], iterations=1)
+
+    assert [row["tts_model"] for row in result["rows"]][0].startswith("second_tts")
+    assert listing.loaded == 1
+
+
 def test_a_voice_no_family_holds_is_named_as_not_measured(monkeypatch):
     fake = Instance(["cosette"])
     monkeypatch.setattr(speed, "family_named", lambda word: fake if word == "fake_tts" else None)
