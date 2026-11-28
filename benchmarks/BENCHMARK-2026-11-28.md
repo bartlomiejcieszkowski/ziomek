@@ -35,7 +35,7 @@ about. What a run does **not** state is how much a person likes the voice; that 
 | Do the words survive being spoken and heard back? | `ziomek benchmark run tts` — text is spoken by a voice of a speech model, transcribed by a hearing model, and scored as `lev` and `wer`. |
 | How well does a hearing model do on this voice's output? | `ziomek benchmark run stt` — the same round trip taken across engines, models, voices and categories. |
 | Is this run better than that one? | `ziomek benchmark list` and `ziomek benchmark diff <a> <b>` read what was stored under this folder. |
-| What does a call cost, per family? | `debug_tools/measure_speech_cost.py`, and its figures are the last section of this file. |
+| What does a call cost, per family? | `ziomek benchmark run speed` — each named family is brought up once, asked to speak the same lines several times, and the wall and processor time of every speaking is kept. Its figures are the last section of this file. `debug_tools/measure_speech_cost.py` answers a colder question: import, load and one call, with nothing stored. |
 
 ## The commands, as `--help` answers them
 
@@ -251,3 +251,44 @@ What these figures do not cover: the work of holding the models up over many sim
 memory a family pins in the process while it sits ready, and any machine other than this one — ONNX Runtime
 and torch both choose their thread counts per machine, so the core counts above are a property of this chip,
 not of the families.
+
+## `ziomek benchmark run speed`, measured here
+
+Both runs below were asked on this machine with `OMP_NUM_THREADS=4` and an empty `CUDA_VISIBLE_DEVICES`, so
+nothing reached the graphics card. Each named family was brought up once, then asked to speak the same seven
+lines three times each — **21 speakings** — through one voice, held in memory between speakings the way a run
+holds it.
+
+| family | voice | speakings | wall | CPU | audio | realtime | bring up |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `pocket_tts/english_2m_refl_2026-10` | `cosette` | 21 | 27.09 s | 41.84 s | 413.36 s | **15.3×** | **1.92 s** |
+| `kokoro_onnx` | `af_heart` | 21 | 54.84 s | 1048.02 s | 412.32 s | **7.5×** | **1.88 s** |
+
+The commands, as they were typed:
+
+```powershell
+$env:OMP_NUM_THREADS = "4"; $env:CUDA_VISIBLE_DEVICES = ""
+uv run --no-sync python -m ziomek.cli benchmark run speed --tts-models pocket_tts/english_2m_refl_2026-10 --voices cosette --iterations 3 --store
+uv run --no-sync python -m ziomek.cli benchmark run speed --tts-models kokoro_onnx --voices af_heart --iterations 3 --cache-dir "$env:LOCALAPPDATA/ziomek/cache" --store
+```
+
+They are stored as `20261128T105957Z` and `20261128T110752Z`, so `ziomek benchmark diff` between them answers
+line by line, and a run of one kind is never compared against a run of another.
+
+What the figures say, and what they do not:
+
+- **Pocket TTS speaks about twice as fast as the ONNX Kokoro family on this machine**, 15.3 times real time
+  against 7.5, for the same lines and the same number of takes. The two families made almost the same amount
+  of audio (413.36 s and 412.32 s), which is what makes the wall times comparable.
+- **Bringing a family up costs about two seconds either way**, and it is measured apart from any speaking, so
+  neither figure above carries an entry fee.
+- **CPU time is not a per-core figure.** The Kokoro run spent 1048 processor seconds in 55 seconds of wall
+  time, which means ONNX Runtime spread the work across every core it could find; the Pocket TTS run spent
+  41.84 processor seconds in 27.09 seconds. A lower CPU figure would not automatically mean a cheaper call
+  for the rest of the machine, and a higher one does not mean a slower call for the person waiting.
+- `phonemizer` printed `words count mismatch on 100.0% of the lines (1/1)` while the Kokoro family was
+  working. Audio came back at the length and rate expected, and the warning was not investigated further.
+- One voice per family, three takes, one machine. The ONNX figures depend on which build of ONNX Runtime is
+  installed and on how many cores it decides to use; the Pocket TTS figures depend on the model held in the
+  package folder. A different machine answers different numbers, and a person's ear answers a question none
+  of these figures touch.
