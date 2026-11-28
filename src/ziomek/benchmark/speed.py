@@ -16,6 +16,9 @@ from typing import Any
 
 import numpy as np
 
+from ziomek.tts.engines import family_named, installed_families
+from ziomek.tts.voice import VoiceStateCache
+
 logger = logging.getLogger(__name__)
 
 KIND = "speed"
@@ -69,6 +72,85 @@ def measure_takes(instance, voice_cache, voice: str, lines, iterations: int) -> 
             )
             rows.append(row)
     return rows
+
+
+def lines_for(categories: list[str] | None) -> list[tuple[str, str, str]]:
+    """The lines to speak, taken from the same words an accuracy run measures over.
+
+    They are read where they are written rather than copied, so a line added for accuracy is spoken here
+    too. The import is inside the function because that module carries torch: a reader of a stored speed
+    run should not pay for weights they did not ask to load.
+    """
+    from ziomek.tts.accuracy import SAMPLE_TEXTS
+
+    if not categories:
+        return list(SAMPLE_TEXTS)
+    wanted = set(categories)
+    return [line for line in SAMPLE_TEXTS if line[0] in wanted]
+
+
+def measure_speed(
+    models: list[str],
+    voices: list[str],
+    categories: list[str] | None,
+    iterations: int,
+    cache_dir: str | None = None,
+) -> dict[str, Any]:
+    """Bring each family up once, speak each line for each voice, and state what it cost.
+
+    One instance per named family, reached through `family_named`. `build_speech` is not used here even
+    though a run reaches speech through it: a bare name there resolves to the first family that has one,
+    and a list outside dev mode is cut down to one, so a run asked for two families would answer one and
+    never say which it dropped. This must speak every family it was given and name each refusal, which
+    needs the refusals to come from the family itself.
+    """
+    lines = lines_for(categories)
+    asked = list(models)
+    rows: list[dict[str, Any]] = []
+    bring_up: list[dict[str, Any]] = []
+    not_measured: list[dict[str, str]] = []
+
+    for word in asked:
+        engine, slash, rest = word.partition("/")
+        family = (
+            family_named(engine) if slash else next((item for item in installed_families() if item.installed()), None)
+        )
+        if family is None:
+            not_measured.append(
+                {
+                    "tts_model": word,
+                    "state": "failed",
+                    "detail": f"{engine} names no speech family this app answers",
+                }
+            )
+            continue
+        instance = family.make(rest or None, cache_dir=cache_dir)
+        bring_up.append(measure_bring_up(instance))
+        if not instance.ready:
+            not_measured.append(
+                {
+                    "tts_model": instance.key,
+                    "state": instance.state,
+                    "detail": instance.detail or f"{instance.key} did not come ready",
+                }
+            )
+            continue
+        cache = VoiceStateCache(instance)
+        held = set(instance.voices())
+        for voice in voices:
+            if held and voice not in held:
+                not_measured.append(
+                    {
+                        "tts_model": instance.key,
+                        "voice": voice,
+                        "state": "failed",
+                        "detail": f"no such voice name in {engine}",
+                    }
+                )
+                continue
+            rows.extend(measure_takes(instance, cache, voice, lines, iterations))
+
+    return {"rows": rows, "bring_up": bring_up, "asked": asked, "not_measured": not_measured}
 
 
 def measure_bring_up(instance) -> dict[str, Any]:
