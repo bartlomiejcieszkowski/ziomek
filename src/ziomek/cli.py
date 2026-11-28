@@ -113,6 +113,7 @@ def benchmark_run_cmd(args):
             store=args.store,
             store_dir=args.store_dir,
             log_level=args.log_level,
+            cache_dir=args.cache_dir,
         )
     elif args.benchmark_type == "stt":
         # Run STT quality benchmark
@@ -367,6 +368,13 @@ def main():
         default=None,
         help="TTS models to measure, asked of the engine by name; several separated by commas "
         "(ziomek --list-tts-models)",
+    )
+    tts_parser.add_argument(
+        "--cache-dir",
+        type=str,
+        default=None,
+        help="Directory holding the model weights this measurement asks for, where a family that speaks "
+        "from files on disk keeps them",
     )
     tts_parser.set_defaults(func=benchmark_run_cmd)
 
