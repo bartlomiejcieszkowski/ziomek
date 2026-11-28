@@ -310,7 +310,7 @@ uv run python -m ziomek.cli benchmark list
 uv run python -m ziomek.cli benchmark diff <run_a> <run_b>
 ```
 
-`benchmark run tts` speaks a line through a voice of a speech model and hears it back through a hearing model, and answers how much of the line survived as a Levenshtein ratio and a word error rate; `benchmark run stt` does the same for the hearing side; `list` and `diff` read what was kept. [BENCHMARK.md](BENCHMARK.md) states each flag with its default, holds the numbers this machine has produced, and says how much weight each of them carries — which matters, because two of the runs on disk hold one line each.
+`benchmark run tts` speaks a line through a voice of a speech model and hears it back through a hearing model, and answers how much of the line survived as a Levenshtein ratio and a word error rate; `benchmark run stt` does the same for the hearing side; `list` and `diff` read what was kept. [benchmarks/BENCHMARK-2026-11-28.md](benchmarks/BENCHMARK-2026-11-28.md) starts by saying what each figure means and which way is better — `lev` higher, `wer` lower — then states each flag with its default, holds the numbers this machine has produced, and says how much weight each of them carries — which matters, because two of the runs on disk hold one line each.
 
 ## Project Layout
 

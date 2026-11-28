@@ -1,27 +1,48 @@
-# Benchmarks
+# Benchmarks — 2026-11-28
 
 Three things are measured here, and they answer three different questions. Which words survive a voice, what a
 call costs, and whether one run of either is better than another. How a voice sounds is not measured; that stays
 a person's evidence.
 
+## Reading the figures
+
+Every figure below is one of these. They are shortened in tables and CSV columns, so the short names are written
+out here once rather than guessed at later.
+
+| Short name | What it is, as the code computes it | Which way is better |
+| --- | --- | --- |
+| `lev` | **Levenshtein similarity of characters**: `1 − (edit distance ÷ length of the longer string)`, from [`levenshtein_ratio`](../src/ziomek/tts/accuracy.py#L94) in the round trip, comparing the line we asked to be spoken with what came back written down. Case and punctuation count, because nothing is normalised. | **Higher. 1.0000 means every character matched.** `0.9453` means about five characters in a hundred were inserted, deleted or changed. |
+| `wer` | **Word error rate**: substitutions, insertions and deletions counted at word level, divided by the number of words we asked for ([`word_error_rate`](../src/ziomek/tts/accuracy.py#L128)). Words are lowercased and split on whitespace, so `today?` and `today` are different words. | **Lower. 0.0000 means heard back word for word.** |
+| `wall` | Seconds a person waited — clock time from the start of a step to its end. | Lower, for whatever is being waited for. |
+| `CPU` | Seconds of processor time spent, summed over every core the work used. | Lower, for what the machine pays. Wall time and CPU time are different questions and neither replaces the other. |
+| cycles | CPU seconds multiplied by this machine's nominal clock. **Derived, not counted.** | Read as ratios between families, not as counts. |
+| `tiny`, `base`, `small` | Sizes of the hearing model (faster-whisper). Bigger is usually better at hearing and slower to do it. | Neither; a bigger model is a different cost, not automatically a better result. |
+| a take, `--iterations` | How many times one line was spoken and heard again. A figure over takes is their mean. | More takes, until the spread between takes is smaller than the difference being looked for. |
+
+**A word about `wer` going above 1.** The divisor is the number of words asked for, not the number heard, so a
+hearing model that invents filler can push `wer` past `1.0000` while `lev` stays high: the words are there, plus
+extra ones. That combination means *heard it and padded it*, and no averaging hides it — look at the line printed
+beside the figure.
+
+**A figure never stands alone.** A stored run names its speech model, voice, hearing model, category and the line
+it measured, and the line is printed in full, so a row that looks wrong can be listened to rather than argued
+about. What a run does **not** state is how much a person likes the voice; that stays with a person.
+
 ## What answers which question
 
 | Question | What answers it |
 | --- | --- |
-| Do the words survive being spoken and heard back? | `ziomek benchmark run tts` — text is spoken by a voice of a speech model, transcribed by a hearing model, and scored as a Levenshtein ratio (`lev`) and a word error rate (`wer`). |
+| Do the words survive being spoken and heard back? | `ziomek benchmark run tts` — text is spoken by a voice of a speech model, transcribed by a hearing model, and scored as `lev` and `wer`. |
 | How well does a hearing model do on this voice's output? | `ziomek benchmark run stt` — the same round trip taken across engines, models, voices and categories. |
-| Is this run better than that one? | `ziomek benchmark list` and `ziomek benchmark diff <a> <b>` read what was stored under `benchmarks/`. |
-| What does a call cost, per family? | Measured by asking each family directly, in [docs/superpowers/specs/2026-11-25-two-more-speech-families-design.md](docs/superpowers/specs/2026-11-25-two-more-speech-families-design.md), section "Measured on this machine, 2026-11-26". |
-
-A score always names the speech model, the voice, the hearing model, the category and the line it measured — the
-line is printed in full, so a row that looks wrong can be looked at rather than argued about.
+| Is this run better than that one? | `ziomek benchmark list` and `ziomek benchmark diff <a> <b>` read what was stored under this folder. |
+| What does a call cost, per family? | `debug_tools/measure_speech_cost.py`, and its figures are the last section of this file. |
 
 ## The commands, as `--help` answers them
 
 ```bash
 uv run python -m ziomek.cli benchmark run tts \
   --tts-models "pocket_tts/english_2m_refl_2026-10,kokoro_onnx" \
-  --voices af_heart cosette --stt-models tiny base --iterations 3 --store
+  --voices af_heart cosette --stt-models tiny base --iterations 3 --store --cache-dir "C:/where/weights/are/held"
 ```
 
 | Flag | Default | Says |
@@ -31,6 +52,7 @@ uv run python -m ziomek.cli benchmark run tts \
 | `--stt-models` | `tiny tiny.en base base.en small small.en` | Which hearing models do the listening. |
 | `--categories` | `simple complex names numbers technical long` | Which kinds of sentence to use. |
 | `--iterations` | 3 | How many times each line is taken. |
+| `--cache-dir` | none stated, so a package's own folder answers it | Where weights held as files live, for a family whose models are files rather than a package — which is what makes `kokoro_onnx` measurable from the command. |
 | `--output`, `--output-dir` | none, none | Where the CSV goes, and where the WAV files are kept for a person to hear. |
 | `--store`, `--store-dir` | off, `benchmarks` | Whether to keep the run for comparison, and in which folder. |
 
@@ -42,15 +64,25 @@ models — was `0.96` against `0.90`. A single take is therefore worth less than
 look for, which is why a line is taken three times.
 
 A stored run carries the machine with it, so two runs that disagree can be told apart: Python and platform, the
-`pocket-tts`, `faster-whisper`, `realtimestt` and `torch` versions, the git commit and branch, and — since this
-week — the speech models under `tts_models` and the hearing models under `stt_models`. A plain `--models` on
-`python -m ziomek.benchmark.store save` is refused rather than guessed at, because it could not say which kind it
-named.
+`pocket-tts`, `faster-whisper`, `realtimestt` and `torch` versions, the git commit and branch, the speech models
+asked for under `speech_models_asked` and those that spoke under `tts_models`, and the hearing models under
+`stt_models`. A plain `--models` on `python -m ziomek.benchmark.store save` is refused rather than guessed at,
+because it could not say which kind it named.
+
+## A run that measured nothing is kept, and says why
+
+A measurement in which nothing spoke is stored anyway, marked rather than skipped: the files are what someone who
+takes this folder away can read, and a missing file and an attempt that was never made look identical in them. Such
+a run carries `results: []`, the words it was asked to speak under `speech_models_asked`, and `not_measured` — one
+entry per model that spoke nothing with its state and its reason, plus the listener when that is what failed.
+`ziomek benchmark list` prints `measured nothing (kokoro_onnx: speaks from files on disk and none were found…)`
+where a blank figure used to sit. A run stored before this was written states `measured nothing (no reason stated)`,
+which is true of it and cannot be improved after the fact.
 
 ## Results we hold, and what they are worth
 
-Only `benchmarks/` in the working tree holds results, and that folder is gitignored. So the numbers are written
-down here instead of being left to one machine, and the table states how thin each one is.
+A kept run is a JSON file in this folder; **the JSON files are gitignored** so that machine-bound measurements do
+not arrive as noise in a pull request, which is why the figures worth reading are written down here as well.
 
 Hearing `tiny` listen to one line spoken by `cosette`, from 2026-10-18, commit `60bdcc12` on `main`, Python
 3.12.11 on Windows with pocket-tts 3.3.0, faster-whisper 1.2.1, realtimestt 1.1.2 and torch 2.14.0:
@@ -73,24 +105,27 @@ two hearing models, three categories, three takes per line — **24 takes**, 12 
 | `names` — "My name is Ziomek and I am a humanize AI project." | 0.8912 / 0.1818 | 0.8797 / 0.2121 |
 | `long` line 1 | 0.9261 / 0.4321 | 0.9174 / 0.4444 |
 | `long` line 2 | 0.9637 / 0.1118 | 0.9648 / 0.1190 |
-| all twelve takes together | 0.9453 / 0.1814 | 0.9405 / 0.1939 |
+| all twelve takes together | **0.9453 / 0.1814** | **0.9405 / 0.1939** |
 
 Each figure is a mean over three takes and the `long` category holds two different sentences, so each of those
-rows is three takes of one line, not twelve.
+rows is three takes of one line, not twelve. Read as: about five or six characters in a hundred came back altered,
+and roughly one word in five was wrong or extra — concentrated in the sentence carrying a project name, which is
+where a hearing model is most likely to be guessing.
 
-## What that run does not answer
+The one Kokoro measurement held so far is one take, so it is quoted as one take and not compared: `af_heart`
+through `kokoro_onnx`, heard by `tiny`, on the `simple` category — **`lev 1.0000`, `wer 0.0000`**.
 
-What that run does not answer, stated so nobody reads it as an answer: it is one voice of one model, so it ranks
-nothing — a voice and a model that were compared to it are the point of the next run. `simple` came through
-perfectly under both hearing models, which says the short ordinary sentence is not where trouble lives, and
-`names`, where the project's own word is spoken, came back worse under `base` than under `tiny`, which is the
-kind of thing three takes of one line cannot explain. Two defects were found while making it and are listed in
-[HANDOFF.md](../ziomek_docs/HANDOFF.md): a family whose files live under a cache directory cannot be measured at
-all, because the runner asks no cache directory for its models, and a run that measured nothing is still stored,
-so `ziomek benchmark list` answers rows whose figures are blank.
+## What these runs do not answer
 
-What a call costs, measured 2026-11-26 on one Windows box, CPU only, torch CPU build. One line — "The machine
-stops, and the world goes quiet." — spoken once per voice:
+The 2026-11-27 run is one voice of one model, so it ranks nothing — a voice and a model that were compared to it
+are the point of the next run. `simple` came through perfectly under both hearing models, which says the short
+ordinary sentence is not where trouble lives, and `names`, where the project's own word is spoken, came back worse
+under `base` than under `tiny`, which is the kind of thing three takes of one line cannot explain.
+
+## What a call costs through the app
+
+Measured 2026-11-26 on this machine, CPU only, torch CPU build. One line — "The machine stops, and the world goes
+quiet." — spoken once per voice, asked of the running app rather than of a family in a script:
 
 | Voice asked of | Call at first ask | Audio back |
 | --- | --- | --- |
@@ -98,10 +133,7 @@ stops, and the world goes quiet." — spoken once per voice:
 | `af_heart@kokoro_onnx` | 0.57 s | 2.64 s, 253,114 bytes |
 | `af_bella@kokoro_onnx` | 0.47 s | 2.75 s, 264,182 bytes |
 
-All three answered 24000 Hz mono. What is not shown in that table and is in the spec: the ONNX family took
-**1.62 s** to load its files and answered **54** voices; the torch family took **124.75 s** including its
-download; a second call on a warm family cost **0.18 s** against **1.10 s**.
-
+All three answered 24000 Hz mono.
 
 ## What bringing a family up costs, measured on this machine, 2026-11-27
 
@@ -137,10 +169,11 @@ margin** — it makes more speech per line than either Kokoro family while spend
 cycles to bring up and about a thirtieth of the cycles to speak a line. **The two Kokoro families answer in
 similar wall time, and neither is efficient** — every Kokoro step has CPU time several times its wall time,
 meaning most of the machine was busy rather than one core working, and the torch family spends the most CPU
-of all while also taking three seconds just to import. **Warm is not much cheaper than cold here**: a loaded family speaks the same line again in about the same
-time, and Pocket TTS does not get faster at all, so the cost of speaking a line is the cost of every line,
-not an entry fee paid once. On this machine none of these make a person wait more than half a second once
-something is loaded, and the entry fee is between half a second and a second and a half.
+of all while also taking three seconds just to import. **Warm is not much cheaper than cold here**: a loaded
+family speaks the same line again in about the same time, and Pocket TTS does not get faster at all, so the
+cost of speaking a line is the cost of every line, not an entry fee paid once. On this machine none of these
+make a person wait more than half a second once something is loaded, and the entry fee is between half a
+second and a second and a half.
 
 What these figures do not cover: the work of holding the models up over many simultaneous conversations, the
 memory a family pins in the process while it sits ready, and any machine other than this one — ONNX Runtime
