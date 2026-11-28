@@ -109,6 +109,29 @@ def held_voice_names(instance) -> set[str]:
     return names
 
 
+def family_for(word: str) -> tuple[Any, str | None]:
+    """The family a spoken word names, and the model that family should build.
+
+    A word carrying an engine word goes to that family. A bare word is tried as a family name first, so a
+    run asked for `kokoro_onnx` measures Kokoro rather than whichever family happens to be installed first;
+    measuring one family and printing another would put false figures in the store. A bare word which names
+    no family is then tried against what each installed family says it offers, which is how a bare model
+    name reaches the family holding it. Only a word matched by neither falls through to the first installed
+    family, and the word is passed on as the model either way so a family can refuse it in its own words.
+    """
+    engine, slash, rest = word.partition("/")
+    if slash:
+        return family_named(engine), rest or None
+    here = list(installed_families())
+    named = next((item for item in here if getattr(item, "engine", None) == word), None)
+    if named is not None:
+        return named, None
+    holding = next((item for item in here if word in (item.models() or [])), None)
+    if holding is not None:
+        return holding, word
+    return next((item for item in here if item.installed()), None), word or None
+
+
 def measure_speed(
     models: list[str],
     voices: list[str],
@@ -131,10 +154,8 @@ def measure_speed(
     not_measured: list[dict[str, str]] = []
 
     for word in asked:
-        engine, slash, rest = word.partition("/")
-        family = (
-            family_named(engine) if slash else next((item for item in installed_families() if item.installed()), None)
-        )
+        engine = word.partition("/")[0]
+        family, model = family_for(word)
         if family is None:
             not_measured.append(
                 {
@@ -144,7 +165,7 @@ def measure_speed(
                 }
             )
             continue
-        instance = family.make(rest or None, cache_dir=cache_dir)
+        instance = family.make(model, cache_dir=cache_dir)
         bring_up.append(measure_bring_up(instance))
         if not instance.ready:
             not_measured.append(
@@ -164,7 +185,7 @@ def measure_speed(
                         "tts_model": instance.key,
                         "voice": voice,
                         "state": "failed",
-                        "detail": f"no such voice name in {engine}",
+                        "detail": f"no such voice name in {instance.engine}",
                     }
                 )
                 continue
