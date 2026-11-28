@@ -88,6 +88,15 @@ def benchmark_list_cmd(args):
             # A run which holds no figures is named as such, because a blank field here reads like a run
             # which has not filled itself in yet.
             models_str = f"measured nothing ({why_a_run_measured_nothing(r)})"
+        elif r.kind == "speed":
+            # A speed run holds no word error rates and no hearing models, so a line here which copied the
+            # accuracy shape would show a dash where its figures are. It states what it measured and how
+            # fast the speech came out instead.
+            from ziomek.benchmark.speed import realtime_factor
+
+            factor = realtime_factor(r.results)
+            pace = f"x{factor:.1f} realtime" if factor is not None else "spoke nothing"
+            models_str = f"speed  {','.join(r.tts_models) or '-'}  ({pace})"
         else:
             models_str = ",".join(r.stt_models) if r.stt_models else "—"
         print(f"{r.run_id:<36} {r.timestamp:<22} {r.git_commit:<12} {models_str}")
@@ -101,7 +110,7 @@ def benchmark_diff_cmd(args):
 
 
 def benchmark_run_cmd(args):
-    """Run a benchmark (TTS accuracy or STT quality)."""
+    """Run a benchmark (TTS accuracy, STT quality, or what speaking costs)."""
     if args.benchmark_type == "tts":
         # Run TTS accuracy benchmark
         from ziomek.config import named_tts_models
@@ -135,6 +144,21 @@ def benchmark_run_cmd(args):
             store_dir=args.store_dir,
             log_level=args.log_level,
         )
+    elif args.benchmark_type == "speed":
+        # Speak the lines and time them; no listener is involved either way.
+        from ziomek.benchmark.speed import main as speed_main
+        from ziomek.config import named_tts_models
+
+        speed_main(
+            models=named_tts_models(args.tts_models),
+            voices=args.voices,
+            categories=args.categories,
+            iterations=args.iterations,
+            cache_dir=args.cache_dir,
+            store=args.store,
+            store_dir=args.store_dir,
+            log_level=args.log_level,
+        )
     else:
         args.benchmark_parser.print_help()
 
@@ -154,7 +178,7 @@ def benchmark_cmd(args):
         print("Benchmark management commands:")
         print("  list    List saved benchmark runs")
         print("  diff    Compare two benchmark runs")
-        print("  run     Run a benchmark (TTS accuracy or STT quality)")
+        print("  run     Run a benchmark (TTS accuracy, STT quality, or what speaking costs)")
 
 
 def main():
@@ -305,7 +329,7 @@ def main():
     # Run benchmark subcommand
     benchmark_run_parser = benchmark_sub.add_parser(
         "run",
-        help="Run a benchmark (TTS accuracy or STT quality)",
+        help="Run a benchmark (TTS accuracy, STT quality, or what speaking costs)",
     )
     benchmark_run_parser.set_defaults(benchmark_parser=benchmark_run_parser)
     benchmark_run_sub = benchmark_run_parser.add_subparsers(dest="benchmark_type")
@@ -382,6 +406,61 @@ def main():
         "from files on disk keeps them",
     )
     tts_parser.set_defaults(func=benchmark_run_cmd)
+
+    # Speaking speed: no transcription, no listener, and no accuracy claim in the figures.
+    speed_parser = benchmark_run_sub.add_parser(
+        "speed",
+        help="Measure what speaking costs, with no listener",
+    )
+    speed_parser.add_argument(
+        "--tts-models",
+        nargs="+",
+        required=True,
+        help="Models to speak with, asked of the engine by name; several separated by commas "
+        "(ziomek --list-tts-models)",
+    )
+    speed_parser.add_argument(
+        "--voices",
+        nargs="+",
+        required=True,
+        help="Voices to speak with, held by the family named beside each model (ziomek --list-tts-voices)",
+    )
+    speed_parser.add_argument(
+        "--categories",
+        nargs="+",
+        default=None,
+        help="Categories to speak, all of them when none are named (simple complex names numbers technical long)",
+    )
+    speed_parser.add_argument(
+        "--iterations",
+        type=int,
+        default=3,
+        help="Speakings per line, the first of which pays for holding a voice in memory",
+    )
+    speed_parser.add_argument(
+        "--cache-dir",
+        type=str,
+        default=None,
+        help="Directory holding the model weights this measurement asks for, where a family that speaks "
+        "from files on disk keeps them",
+    )
+    speed_parser.add_argument(
+        "--store",
+        action="store_true",
+        help="Save the speakings to the run store, as a speed run",
+    )
+    speed_parser.add_argument(
+        "--store-dir",
+        type=str,
+        default="benchmarks",
+        help="Benchmark store directory",
+    )
+    speed_parser.add_argument(
+        "--log-level",
+        default="INFO",
+        help="Log level",
+    )
+    speed_parser.set_defaults(func=benchmark_run_cmd)
 
     # STT quality benchmark
     stt_parser = benchmark_run_sub.add_parser(
