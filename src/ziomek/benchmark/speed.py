@@ -16,6 +16,12 @@ from typing import Any
 
 import numpy as np
 
+from ziomek.benchmark.store import (
+    BenchmarkRun,
+    create_run,
+    save_run,
+    why_a_run_measured_nothing,
+)
 from ziomek.tts.engines import family_named, installed_families
 from ziomek.tts.voice import VoiceStateCache
 
@@ -177,3 +183,100 @@ def measure_bring_up(instance) -> dict[str, Any]:
         }
     )
     return entry
+
+
+def realtime_factor(rows: list[dict[str, Any]]) -> float | None:
+    """Seconds of audio divided by seconds of wall, summed over the rows which spoke.
+
+    None when nothing spoke, because a factor of nothing is not zero: zero would say a family spoke at no
+    speed rather than not at all.
+    """
+    spoken = [row for row in rows if "wall_s" in row and "audio_s" in row]
+    wall = sum(float(row["wall_s"]) for row in spoken)
+    if not spoken or wall <= 0.0:
+        return None
+    return sum(float(row["audio_s"]) for row in spoken) / wall
+
+
+def print_speed_table(result: dict[str, Any]) -> None:
+    """Print what speaking costed: wall time beside CPU time, and speed against realtime.
+
+    The two kinds of time are printed beside each other because a run which waits on a disk or on another
+    process shows a long wall and a short cpu, and that is a different fault than speaking slowly. Bring-up
+    is printed apart from the speakings, since loading weights once is not part of the cost of a line.
+    """
+    rows = result.get("rows", [])
+    spoken = [row for row in rows if "wall_s" in row]
+    factor = realtime_factor(rows)
+    print(f"{len(spoken)} speakings across {len(result.get('asked', []))} families asked")
+    if factor is None:
+        print("nothing was spoken, so no speed is stated")
+    else:
+        print(f"x realtime {factor:.1f} (audio seconds per wall second, summed)")
+    seen: list[tuple[str, str]] = []
+    for row in spoken:
+        pair = (str(row["tts_model"]), str(row["voice"]))
+        if pair in seen:
+            continue
+        seen.append(pair)
+        group = [item for item in spoken if (item["tts_model"], item["voice"]) == pair]
+        wall = sum(float(item["wall_s"]) for item in group)
+        cpu = sum(float(item["cpu_user_s"]) + float(item["cpu_system_s"]) for item in group)
+        audio = sum(float(item["audio_s"]) for item in group)
+        print(
+            f"  {pair[0]} voice {pair[1]}: {len(group)} speakings"
+            f"  wall {wall:.2f} s  cpu {cpu:.2f} s  audio {audio:.2f} s"
+        )
+    for entry in result.get("bring_up", []):
+        print(f"  bring up {entry['tts_model']}: {entry.get('state', '')} in {float(entry.get('wall_s', 0.0)):.2f} s")
+    for row in rows:
+        if "wall_s" not in row:
+            print(f"  spoke nothing {row['tts_model']} voice {row.get('voice', '')}: {row.get('detail', '')}")
+    for entry in result.get("not_measured", []):
+        stated = entry.get("tts_model") or "a model"
+        voice = f" voice {entry['voice']}" if entry.get("voice") else ""
+        print(f"  not measured {stated}{voice}: {entry.get('detail') or entry.get('state', '')}")
+
+
+def main(
+    models: list[str] | None = None,
+    voices: list[str] | None = None,
+    categories: list[str] | None = None,
+    iterations: int = 3,
+    cache_dir: str | None = None,
+    store: bool = False,
+    store_dir: str = "benchmarks",
+    log_level: str = "WARNING",
+) -> BenchmarkRun | None:
+    """Speak, print what it costed, and keep the run when asked.
+
+    The run is returned only when it was kept, because figures which were not kept have no id a reader can
+    ask for again. A run which spoke nothing is still kept and says so, since an attempt which failed is a
+    fact about this machine that a reader wants before they conclude a family is fast.
+    """
+    logging.basicConfig(level=getattr(logging, log_level.upper(), logging.WARNING))
+    result = measure_speed(
+        models=list(models or []),
+        voices=list(voices or []),
+        categories=categories,
+        iterations=iterations,
+        cache_dir=cache_dir,
+    )
+    print_speed_table(result)
+    if not store:
+        return None
+    answered = sorted({str(row["tts_model"]) for row in result["rows"] if "wall_s" in row})
+    run = create_run(
+        results=result["rows"],
+        tts_models=answered,
+        stt_models=[],
+        tts_voices=list(voices or []),
+        speech_models_asked=list(result["asked"]),
+        not_measured=list(result["not_measured"]),
+        kind=KIND,
+    )
+    if run.measured_nothing:
+        print(f"measured nothing: {why_a_run_measured_nothing(run)}")
+    path = save_run(run, store_dir=store_dir)
+    print(f"run stored: {run.run_id} -> {path}")
+    return run
