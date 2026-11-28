@@ -12,6 +12,11 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# The word a speed run carries in its kind field. It is written here rather than imported from
+# ziomek.benchmark.speed because that module already imports this one, and a round trip between them would
+# end the process before either had started.
+SPEED_KIND = "speed"
+
 
 @dataclass
 class BenchmarkRun:
@@ -418,6 +423,25 @@ def list_runs(store_dir: str = "benchmarks") -> list[BenchmarkRun]:
     return runs
 
 
+def _refusal_between_kinds(run_a: BenchmarkRun, run_b: BenchmarkRun) -> dict[str, Any] | None:
+    """Why two runs may not be compared, or None when they measure the same kind of thing.
+
+    An accuracy row holds a word error rate and a speed row holds a wall-clock time, so a table of deltas
+    between the two would read as though one run had got slower or wronger when in fact one was measured
+    over listening to speech and the other over producing it. The refusal is the answer, and it names both
+    runs so a reader knows which of their two ids was which.
+    """
+    kind_a = getattr(run_a, "kind", "") or ""
+    kind_b = getattr(run_b, "kind", "") or ""
+    if kind_a == kind_b:
+        return None
+    return {
+        "kind_mismatch": (
+            f"{run_a.run_id} is a {kind_a or 'accuracy'} run and {run_b.run_id} is a {kind_b or 'accuracy'} run"
+        )
+    }
+
+
 def diff_runs(run_a_id: str, run_b_id: str, store_dir: str = "benchmarks") -> dict[str, Any]:
     """Compare two benchmark runs and return differences."""
     run_a = load_run(run_a_id, store_dir)
@@ -425,6 +449,13 @@ def diff_runs(run_a_id: str, run_b_id: str, store_dir: str = "benchmarks") -> di
 
     if not run_a or not run_b:
         return {"error": "One or both runs not found"}
+
+    refused = _refusal_between_kinds(run_a, run_b)
+    if refused is not None:
+        return refused
+
+    if (getattr(run_a, "kind", "") or "") == SPEED_KIND:
+        return _diff_speed_runs(run_a, run_b)
 
     # Compare by model+category
     def key(r: dict) -> str:
@@ -474,10 +505,75 @@ def diff_runs(run_a_id: str, run_b_id: str, store_dir: str = "benchmarks") -> di
     }
 
 
+def _speed_sums(rows: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """The summed cost of each model-and-voice-and-line in a speed run.
+
+    A run speaks each line several times, and a reader comparing two runs is asking whether the same thing
+    cost more in one than in the other. Keying on one speakings would report "this run measured the line
+    twice and that run once" as a change, so the speakings of a line are summed before they are compared.
+    """
+    sums: dict[str, dict[str, float]] = {}
+    for row in rows:
+        key = f"{row.get('tts_model', '')}/{row.get('voice', '')}/{row.get('category', '')}"
+        got = sums.setdefault(key, {"wall_s": 0.0, "cpu_s": 0.0, "audio_s": 0.0, "takes": 0})
+        got["wall_s"] += float(row.get("wall_s", 0.0))
+        got["cpu_s"] += float(row.get("cpu_user_s", 0.0)) + float(row.get("cpu_system_s", 0.0))
+        got["audio_s"] += float(row.get("audio_s", 0.0))
+        got["takes"] += 1
+    return sums
+
+
+def _diff_speed_runs(run_a: BenchmarkRun, run_b: BenchmarkRun) -> dict[str, Any]:
+    """Compare two speed runs by summed wall and processor time per model, voice and line."""
+    sums_a = _speed_sums(run_a.results)
+    sums_b = _speed_sums(run_b.results)
+    diffs: list[dict[str, Any]] = []
+
+    for key in sorted(set(sums_a) | set(sums_b)):
+        a = sums_a.get(key)
+        b = sums_b.get(key)
+        if a and not b:
+            diffs.append({"key": key, "status": "removed", "run_a": a})
+        elif b and not a:
+            diffs.append({"key": key, "status": "added", "run_b": b})
+        else:
+            assert a is not None and b is not None
+            wall_diff = b["wall_s"] - a["wall_s"]
+            cpu_diff = b["cpu_s"] - a["cpu_s"]
+            if abs(wall_diff) > 0.001 or abs(cpu_diff) > 0.001:
+                diffs.append(
+                    {
+                        "key": key,
+                        "status": "changed",
+                        "run_a_wall_s": round(a["wall_s"], 4),
+                        "run_b_wall_s": round(b["wall_s"], 4),
+                        "wall_diff": round(wall_diff, 4),
+                        "run_a_cpu_s": round(a["cpu_s"], 4),
+                        "run_b_cpu_s": round(b["cpu_s"], 4),
+                        "cpu_diff": round(cpu_diff, 4),
+                        "run_a_audio_s": round(a["audio_s"], 4),
+                        "run_b_audio_s": round(b["audio_s"], 4),
+                    }
+                )
+
+    return {
+        "run_a": {"id": run_a.run_id, "timestamp": run_a.timestamp, "git": run_a.git_commit},
+        "run_b": {"id": run_b.run_id, "timestamp": run_b.timestamp, "git": run_b.git_commit},
+        "total_compared": len(set(sums_a) | set(sums_b)),
+        "total_changed": len(diffs),
+        "diffs": diffs,
+    }
+
+
 def print_diff(diff: dict[str, Any]) -> None:
     """Print a human-readable diff."""
     if "error" in diff:
         print(f"Error: {diff['error']}")
+        return
+
+    if "kind_mismatch" in diff:
+        print(f"\n{diff['kind_mismatch']}")
+        print("These runs measure different things, so no delta is computed between them.")
         return
 
     print("\n" + "=" * 80)
@@ -492,6 +588,13 @@ def print_diff(diff: dict[str, Any]) -> None:
             print(f"\n  + Added: {d['key']}")
         elif d["status"] == "removed":
             print(f"\n  - Removed: {d['key']}")
+        elif "wall_diff" in d:
+            wall_sign = "+" if d["wall_diff"] > 0 else ""
+            cpu_sign = "+" if d["cpu_diff"] > 0 else ""
+            print(f"\n  ~ {d['key']}:")
+            print(f"    Wall: {d['run_a_wall_s']:.4f} s -> {d['run_b_wall_s']:.4f} s ({wall_sign}{d['wall_diff']:.4f})")
+            print(f"    Cpu:  {d['run_a_cpu_s']:.4f} s -> {d['run_b_cpu_s']:.4f} s ({cpu_sign}{d['cpu_diff']:.4f})")
+            print(f"    Audio: {d['run_a_audio_s']:.4f} s -> {d['run_b_audio_s']:.4f} s")
         else:
             lev_sign = "+" if d["lev_diff"] > 0 else ""
             wer_sign = "+" if d["wer_diff"] > 0 else ""
