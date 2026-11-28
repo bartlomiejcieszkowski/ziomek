@@ -23,8 +23,10 @@ __pycache__/
 realtimesst.log
 src/tmp_bench/
 
-# Benchmark outputs
-benchmarks/
+# Benchmark outputs: a kept run is a measurement of one machine, so the JSON files stay local. What is written up
+# for a reader — the dated notes in that folder — is tracked.
+benchmarks/*
+!benchmarks/*.md
 tts_accuracy.csv
 ziomek_config.yaml
 ziomek_server_config.yaml
