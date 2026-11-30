@@ -80,6 +80,11 @@ SAMPLE_TEXTS: list[tuple[str, str, str]] = [
 # is therefore worth less than the difference a person is here to read, so each line is taken again.
 SAMPLES_PER_LINE: int = 3
 
+# What a measurement works over when it is not told. Stated once so the tool's own parser and a caller in
+# code cannot drift into measuring two different things under one command.
+DEFAULT_VOICES: list[str] = ["cosette", "default"]
+DEFAULT_CATEGORIES: list[str] = list(dict.fromkeys(name for name, _, _ in SAMPLE_TEXTS))
+
 # Default STT models
 DEFAULT_MODELS: list[str] = [
     "tiny",
@@ -379,7 +384,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         parser.add_argument(
             "--voices",
             nargs="+",
-            default=["cosette", "default"],
+            default=list(DEFAULT_VOICES),
             help="Voices to test",
         )
         parser.add_argument(
@@ -405,7 +410,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         parser.add_argument(
             "--categories",
             nargs="+",
-            default=["simple", "complex", "names", "numbers", "technical", "long"],
+            default=list(DEFAULT_CATEGORIES),
             help="Categories to test",
         )
         parser.add_argument(
@@ -455,14 +460,18 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         log_level = args.log_level
         tts_models = args.tts_models
         cache_dir = args.cache_dir
-    else:
-        # Use defaults for any None values
-        if voices is None:
-            voices = ["cosette", "default"]
-        if categories is None:
-            categories = ["simple", "complex", "names", "numbers", "technical", "long"]
-        if iterations is None:
-            iterations = SAMPLES_PER_LINE
+
+    # Whatever a caller left out is stated here, for both paths. Filling these in only along the path which
+    # parses a command line left a call made from code asking the measurement to work over nothing at all,
+    # dying at `set(None)` after it had already started bringing models up.
+    if voices is None:
+        voices = list(DEFAULT_VOICES)
+    if stt_models is None:
+        stt_models = list(DEFAULT_MODELS)
+    if categories is None:
+        categories = list(DEFAULT_CATEGORIES)
+    if iterations is None:
+        iterations = SAMPLES_PER_LINE
 
     logging.basicConfig(
         level=getattr(logging, log_level, logging.INFO),
@@ -476,8 +485,6 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     from ziomek.config import named_tts_models
 
     named_speech_models = named_tts_models(tts_models)
-    if stt_models is None:
-        stt_models = DEFAULT_MODELS
 
     print(f"Voices: {', '.join(voices)}")
     print(f"TTS models: {', '.join(named_speech_models) if named_speech_models else 'the engine default'}")
