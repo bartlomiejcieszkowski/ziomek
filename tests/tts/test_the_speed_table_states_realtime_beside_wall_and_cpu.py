@@ -65,6 +65,26 @@ def test_a_run_kept_from_a_speed_measurement_states_its_kind(tmp_path, monkeypat
     assert load_run(run.run_id, store_dir=str(tmp_path)).kind == "speed"
 
 
+def test_a_measurement_asked_without_a_voice_refuses_rather_than_keeping_nothing(tmp_path, monkeypatch, capsys):
+    """A caller who names nothing to speak gets a refusal, not a stored run which measured nothing.
+
+    A command line cannot reach this: `--voices` is required there. This is the caller in code, who could
+    otherwise be handed a run id pointing at no speakings at all, next to a measurement whose families did
+    fail -- which is kept on purpose.
+    """
+
+    def _never_attempted(**kwargs):
+        raise AssertionError("a measurement with nothing to speak should not be attempted")
+
+    monkeypatch.setattr("ziomek.benchmark.speed.measure_speed", _never_attempted)
+
+    run = main(models=["kokoro_onnx"], voices=None, store=True, store_dir=str(tmp_path))
+
+    assert run is None
+    assert "no voice was named" in capsys.readouterr().out
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_a_measurement_which_spoke_nothing_is_still_kept_and_named(tmp_path, monkeypatch, capsys):
     from ziomek.benchmark.store import load_run
 

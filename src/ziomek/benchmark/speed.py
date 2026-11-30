@@ -290,6 +290,15 @@ def main(
     fact about this machine that a reader wants before they conclude a family is fast.
     """
     logging.basicConfig(level=getattr(logging, log_level.upper(), logging.WARNING))
+
+    if not voices:
+        # A command line cannot get here, since `--voices` is required there. A caller in code can, and their
+        # alternative is a stored run holding no speakings at all -- which would sit beside the kept runs of
+        # families whose weights genuinely failed, and read the same way. Nothing is attempted and nothing is
+        # kept: there was no voice to speak with.
+        print("no voice was named, so there is nothing to speak; name one the family holds (ziomek --list-tts-voices)")
+        return None
+
     result = measure_speed(
         models=list(models or []),
         voices=list(voices or []),
