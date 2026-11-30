@@ -225,6 +225,28 @@ def _run_accuracy(
                 wavfile.write(wav_path, sample_rate, audio_np)
 
             # Transcribe back
+            if stt_engine is None:
+                # Nobody heard this, so there are no words to compare against. The row is kept and marked
+                # unheard: an empty transcription would be read later as a speech model getting every word
+                # wrong, and a figure needs two sides.
+                results.append(
+                    {
+                        "voice": voice,
+                        "tts_model": instance.key,
+                        "spoke": True,
+                        "wav": str(wav_path) if wav_path else "",
+                        "stt_model": stt_model,
+                        "category": cat_name,
+                        "text": text,
+                        "source": source,
+                        "iteration": i + 1,
+                        "duration_s": round(duration, 3),
+                        "gen_time_ms": round(gen_time_ms, 1),
+                        "unheard": True,
+                    }
+                )
+                continue
+
             if len(audio_np) > 0:
                 # Pass the float array directly — _decode_audio scales it to the
                 # int16 range; casting to int16 here would truncate quiet audio
@@ -538,8 +560,18 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
     if stt_engine:
         stt_engine.shutdown()
 
-    # A model which spoke nothing has nothing to average over, so it is not counted in the summary.
-    _print_summary([row for row in all_results if row["spoke"]])
+    # A model which spoke nothing has nothing to average over, so it is not counted in the summary -- and
+    # neither is audio nobody heard, since a speaking with no listener has one side of the comparison only.
+    measured_rows = [row for row in all_results if row["spoke"] and not row.get("unheard")]
+    _print_summary(measured_rows)
+
+    unheard_rows = [row for row in all_results if row.get("unheard")]
+    if unheard_rows:
+        where = f" into {output_dir}" if output_dir else ""
+        print(
+            f"{len(unheard_rows)} speakings were made and written{where}, "
+            "with nothing heard to compare the words against"
+        )
 
     refused_rows = _refused_voice_rows(refused_voices, not listener_failure)
     # A voice which refused is stated where a person watching the run will see it, since the console was the
@@ -564,6 +596,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         "gen_time_ms",
         "levenshtein",
         "wer",
+        "unheard",
     ]
     with open(csv_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -578,7 +611,9 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         # The models and voices behind the rows which were spoken. A kept run has to say what made its
         # audio: two speech models measured in one run land in one list otherwise, and a figure read back
         # later belongs to neither of them.
-        spoke_rows = [r for r in all_results if r["spoke"]]
+        # Audio made while nothing was hearing it is not a measurement, so it is not stored as a figure; a
+        # kept run whose rows carry no scores reads as a broken run to whoever opens it later.
+        spoke_rows = [r for r in all_results if r["spoke"] and not r.get("unheard")]
         answered_stt_models = sorted({r["stt_model"] for r in spoke_rows})
         answered_speech_models = sorted({r["tts_model"] for r in spoke_rows})
         tts_voices = sorted({r["voice"] for r in spoke_rows})
