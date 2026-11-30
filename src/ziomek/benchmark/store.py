@@ -652,18 +652,18 @@ def main() -> None:
         print(f"Saved: {path}")
 
     elif args.command == "list":
-        runs = list_runs(store_dir=args.store_dir)
-        for r in runs:
-            stated = (
-                f"measured nothing ({why_a_run_measured_nothing(r)})"
-                if r.measured_nothing
-                else f"speech:{','.join(r.tts_models) or '-'}  hearing:{','.join(r.stt_models) or '-'}"
-            )
-            print(f"{r.run_id}  {r.timestamp}  git:{r.git_commit}  {stated}")
+        # The command answers this question, once. The table used to live here as well, written before runs
+        # had kinds, and drifted into showing a speed run as one with no speech models -- two answers to one
+        # question about one folder. This entry point keeps its own spelling of `list` for the flag it takes,
+        # and hands the listing over.
+        from ziomek.cli import benchmark_list_cmd
+
+        benchmark_list_cmd(argparse.Namespace(store_dir=args.store_dir))
 
     elif args.command == "diff":
-        diff = diff_runs(args.run_a, args.run_b, store_dir=args.store_dir)
-        print_diff(diff)
+        from ziomek.cli import benchmark_diff_cmd
+
+        benchmark_diff_cmd(argparse.Namespace(run_a=args.run_a, run_b=args.run_b, store_dir=args.store_dir))
 
     else:
         parser.print_help()
