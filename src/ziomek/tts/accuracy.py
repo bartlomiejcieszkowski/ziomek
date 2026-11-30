@@ -270,6 +270,22 @@ def _run_accuracy(
     return results
 
 
+def _refused_voice_rows(refused: dict[tuple[str, str], str], heard_anything: bool) -> list[dict[str, str]]:
+    """The lines saying which voices were asked for and never spoke.
+
+    Each line names both the family and the voice, because a family which spoke with another voice is not
+    itself a failure and a reader cannot tell which of the voices it was asked for never spoke. A voice which
+    errored because no listener came up is not named at all: the run already states that nothing was heard,
+    and repeating it per voice would read as several failures where one thing was missing.
+    """
+    if not heard_anything:
+        return []
+    return [
+        {"tts_model": key, "voice": voice, "state": "failed", "detail": reason}
+        for (key, voice), reason in refused.items()
+    ]
+
+
 def _print_summary(results: list[dict[str, Any]]) -> None:
     """Print a summary table to stdout."""
     print("\n" + "=" * 80)
@@ -475,6 +491,10 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         listener_failure = str(e)
 
     all_results: list[dict[str, Any]] = []
+    # A voice which refused to speak, in its own words, keyed by the family and voice it was asked of. A
+    # family which spoke with another voice still measured something, so the run as a whole is not marked;
+    # without this the kept run would read as though only the voices which worked had been asked for.
+    refused_voices: dict[tuple[str, str], str] = {}
 
     for instance in speech.instances:
         voice_cache = speech.cache_of(instance)
@@ -510,12 +530,22 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
                         stt_model,
                         e,
                     )
+                    # The reason is kept once per family and voice. The refusal comes from the voice, not
+                    # from the hearing model, so writing it again under each listener would read as several
+                    # failures where one voice refused.
+                    refused_voices.setdefault((instance.key, voice), str(e))
 
     if stt_engine:
         stt_engine.shutdown()
 
     # A model which spoke nothing has nothing to average over, so it is not counted in the summary.
     _print_summary([row for row in all_results if row["spoke"]])
+
+    refused_rows = _refused_voice_rows(refused_voices, not listener_failure)
+    # A voice which refused is stated where a person watching the run will see it, since the console was the
+    # only place it appeared before and nobody reads a log level to learn that a combination never ran.
+    for row in refused_rows:
+        print(f"nothing spoken with voice {row['voice']} through {row['tts_model']}: {row['detail']}")
 
     # Write CSV
     csv_path = output or "tts_accuracy.csv"
@@ -564,6 +594,7 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         ]
         if listener_failure:
             not_measured.append({"listener": listener_failure, "state": "failed", "detail": listener_failure})
+        not_measured.extend(refused_rows)
 
         run = create_run(
             results=[
