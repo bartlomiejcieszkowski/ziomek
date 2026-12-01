@@ -10,6 +10,20 @@ and nothing more. No list of voice words is written down in our code, because wr
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def an_empty_home_the_package_would_download_to(tmp_path, monkeypatch):
+    """A home the package could download to, which holds nothing.
+
+    The voices of this family are files wherever a previous run left them, and one machine's leftovers
+    would otherwise answer these assertions and another's would not. The empty folder stands for a
+    machine where nothing of this model has been downloaded yet.
+    """
+    home = tmp_path / "package-home"
+    home.mkdir()
+    monkeypatch.setenv("HF_HOME", str(home))
+    return home
+
+
 @pytest.fixture
 def a_cache_holding_two_voices(tmp_path):
     """A cache folder shaped the way Hugging Face leaves it, with two voices downloaded and another
@@ -57,6 +71,30 @@ def test_the_voices_a_torch_kokoro_family_can_speak_are_the_files_already_in_the
     family = a_family(cache_dir=str(a_cache_holding_two_voices))
 
     assert family.voices() == ["af_heart", "am_michael"]
+
+
+def test_a_family_asked_about_one_directory_still_answers_the_voices_the_package_keeps_elsewhere(
+    tmp_path,
+):
+    """A directory given to the family adds a place to look, it does not close the other one.
+
+    A run which was handed a directory still downloads this model's voices where the package puts them,
+    so a printed name list which looked only in the stated directory would leave out voices the run can
+    actually speak with.
+    """
+    stated = tmp_path / "weights-given-to-the-run"
+    stated.mkdir()
+    there = stated / "models--hexgrad--Kokoro-82M" / "snapshots" / "9d8e0f1" / "voices"
+    there.mkdir(parents=True)
+    (there / "af_sky.pt").write_bytes(b"not a real voice")
+
+    kept_elsewhere = tmp_path / "package-home" / "models--hexgrad--Kokoro-82M" / "snapshots" / "5f1b7b7" / "voices"
+    kept_elsewhere.mkdir(parents=True)
+    (kept_elsewhere / "am_yolanda.pt").write_bytes(b"not a real voice")
+
+    assert a_family(cache_dir=str(stated)).voices() == ["af_sky", "am_yolanda"], (
+        "a voice the package would find was left out because it was not under the directory that was stated"
+    )
 
 
 def test_a_torch_kokoro_family_speaks_no_voices_before_any_are_downloaded(tmp_path):
