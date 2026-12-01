@@ -46,7 +46,11 @@ def list_tts_models_cmd(args):
     """Print each model the families here would accept, stated as engine/model."""
     from ziomek.tts.engines import families
 
-    pairs = [(family.engine, name) for family in families() for name in family.models()]
+    pairs = [
+        (family.engine, name)
+        for family in families(cache_dir=getattr(args, "cache_dir", None))
+        for name in family.models()
+    ]
     if not pairs:
         print("no TTS engine answers any model")
         return
@@ -62,7 +66,7 @@ def list_voices_cmd(args):
     """
     from ziomek.tts.engines import installed_families
 
-    for family in installed_families():
+    for family in installed_families(cache_dir=getattr(args, "cache_dir", None)):
         for name in family.voices():
             print(f"{name}@{family.engine}")
 

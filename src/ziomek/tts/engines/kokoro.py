@@ -48,16 +48,26 @@ FALLBACK_SAMPLE_RATE = SAMPLE_RATE
 LANGUAGE_CODE = "a"
 
 
-def _cache_roots(cache_dir: str | None) -> list[Path]:
-    """Where to look for this model in a Hugging Face cache: the app's cache folder first, then the place
-    the package itself would download to."""
-    if cache_dir:
-        root = Path(cache_dir)
-        return [root, root / "hub"] if (root / "hub").is_dir() else [root]
+def _package_home() -> list[Path]:
+    """Where the Hugging Face side of this package puts what it downloads, whether or not we are told."""
     stated = os.environ.get("HF_HOME")
     if stated:
         return [Path(stated) / "hub", Path(stated)]
     return [Path.home() / ".cache" / "huggingface" / "hub"]
+
+
+def _cache_roots(cache_dir: str | None) -> list[Path]:
+    """Where to look for this model: the folder the app was given first, then the place the package
+    itself downloads to.
+
+    Both are searched even when a folder was stated, because a run which was handed one still gets its
+    voices downloaded where the package puts them, and a name list read only from the stated folder would
+    leave out voices that run can speak with.
+    """
+    if cache_dir:
+        root = Path(cache_dir)
+        return ([root, root / "hub"] if (root / "hub").is_dir() else [root]) + _package_home()
+    return _package_home()
 
 
 def downloaded_voices(cache_dir: str | None) -> list[str]:

@@ -58,6 +58,45 @@ def client():
     return TestClient(create_app(Settings(no_gamepad=True, no_stt=True, audio_backend="noop")))
 
 
+def test_a_voice_list_asked_about_a_directory_sees_the_voices_kept_there(tmp_path):
+    """A family whose voices are files on disk is only seen by a list which was told where they are.
+
+    The name made up here is one no machine could have downloaded, so the assertion does not depend on
+    what this machine happens to have in its cache.
+    """
+    from ziomek.tts.engines import families
+
+    held = tmp_path / "models--hexgrad--Kokoro-82M" / "snapshots" / "abc123" / "voices"
+    held.mkdir(parents=True)
+    (held / "zz_a_voice_kept_locally.pt").write_bytes(b"x")
+
+    named = {name for family in families(cache_dir=str(tmp_path)) for name in family.voices()}
+    assert "zz_a_voice_kept_locally" in named, "a voice kept under the directory asked about is missing from the list"
+    assert "zz_a_voice_kept_locally" not in [n for f in families() for n in f.voices()], (
+        "a family asked about nothing should not be reading a directory nobody named"
+    )
+
+
+def test_the_command_printing_voices_asks_about_the_directory_it_was_given(capsys):
+    """The directory a person gave the command reaches the families it prints names from."""
+    import argparse
+
+    from ziomek.cli import list_voices_cmd
+
+    asked = {}
+
+    def asked_about(cache_dir=None):
+        asked["cache_dir"] = cache_dir
+        return []
+
+    with patch("ziomek.tts.engines.installed_families", side_effect=asked_about):
+        list_voices_cmd(argparse.Namespace(cache_dir="C:/weights/here"))
+
+    assert asked.get("cache_dir") == "C:/weights/here", (
+        "the command was given a directory and printed names from families which were never told of it"
+    )
+
+
 def test_the_voices_a_family_answers_are_the_ones_its_package_states():
     """A family answers the voices its own package states, so this repo holds no copy of them."""
     family = family_named("pocket_tts")

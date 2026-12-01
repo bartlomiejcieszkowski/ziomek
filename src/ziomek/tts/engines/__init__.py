@@ -118,14 +118,25 @@ class SpeechFamily(Protocol):
         ...
 
 
-def families() -> list[SpeechFamily]:
-    """Every speech family this app knows, in the order it would ask them."""
+def families(cache_dir: str | None = None) -> list[SpeechFamily]:
+    """Every speech family this app knows, in the order it would ask them.
+
+    A directory is asked about because some families keep what they speak with as files on disk, and a
+    family asked about nothing reports none of them: the printed names of a machine which holds its
+    weights elsewhere would otherwise leave out the families it can actually speak with. Families which
+    need no directory are answered by the same object as ever, so a caller asking about nothing pays
+    nothing and sees exactly what it saw before.
+    """
     from ziomek.tts.engines.kokoro import FAMILY as KOKORO_FAMILY
+    from ziomek.tts.engines.kokoro import KokoroFamily
     from ziomek.tts.engines.kokoro_onnx import FAMILY as KOKORO_ONNX_FAMILY
+    from ziomek.tts.engines.kokoro_onnx import KokoroOnnxFamily
     from ziomek.tts.engines.pocket_tts import FAMILY
 
-    # The order is the order a run asks them in, so Pocket TTS keeps the place it has always had.
-    return [FAMILY, KOKORO_ONNX_FAMILY, KOKORO_FAMILY]
+    if cache_dir is None:
+        # The order is the order a run asks them in, so Pocket TTS keeps the place it has always had.
+        return [FAMILY, KOKORO_ONNX_FAMILY, KOKORO_FAMILY]
+    return [FAMILY, KokoroOnnxFamily(cache_dir=cache_dir), KokoroFamily(cache_dir=cache_dir)]
 
 
 def family_named(word: str) -> SpeechFamily | None:
@@ -136,19 +147,23 @@ def family_named(word: str) -> SpeechFamily | None:
     return None
 
 
-def installed_families() -> list[SpeechFamily]:
-    """The families this environment could actually speak with, if asked."""
-    return [family for family in families() if family.installed()]
+def installed_families(cache_dir: str | None = None) -> list[SpeechFamily]:
+    """The families this environment could actually speak with, if asked.
+
+    A directory travels with the ask so a family whose names live in files there is counted as having
+    them; whether a package is here at all does not depend on where its weights are kept.
+    """
+    return [family for family in families(cache_dir=cache_dir) if family.installed()]
 
 
-def voice_words() -> list[str]:
+def voice_words(cache_dir: str | None = None) -> list[str]:
     """Every voice the families here can speak, named by the voice alone.
 
     This is the answer for a caller that holds no run to ask — a roster built on its own, or a command
     printed before anything is loaded. A run that exists answers its own names through `Speech`, which
     states the model as soon as more than one is held.
     """
-    return [name for family in installed_families() for name in family.voices()]
+    return [name for family in installed_families(cache_dir=cache_dir) for name in family.voices()]
 
 
 def model_name_known_here(value: str) -> str:
