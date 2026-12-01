@@ -109,6 +109,35 @@ def benchmark_diff_cmd(args):
     print_diff(diff)
 
 
+def benchmark_save_cmd(args):
+    """Keep a run whose figures were made elsewhere, from the file which holds them."""
+    import json
+
+    from ziomek.benchmark.store import KIND_WORDS, create_run, save_run
+
+    try:
+        with open(args.file, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, json.JSONDecodeError) as exc:
+        # Said rather than raised, as the entry point which used to own this did: someone holding a file of
+        # figures wants to know what is wrong with the file, not to read a traceback of it.
+        print(f"Error reading {args.file}: {exc}")
+        return
+
+    run = create_run(
+        results=data.get("results", []),
+        tts_models=args.tts_models,
+        stt_models=args.stt_models,
+        stt_engines=args.stt_engines,
+        tts_voices=args.voices,
+        # The kind word is turned into the store's own spelling here, so a run written from a file and one made
+        # by a runner are the same kind of run and can be measured against each other.
+        kind=KIND_WORDS.get(getattr(args, "kind", None) or "", ""),
+    )
+    path = save_run(run, store_dir=args.store_dir)
+    print(f"Saved: {path}")
+
+
 def benchmark_run_cmd(args):
     """Run a benchmark (TTS accuracy, STT quality, or what speaking costs)."""
     if args.benchmark_type == "tts":
@@ -169,15 +198,18 @@ def benchmark_cmd(args):
         benchmark_list_cmd(args)
     elif args.benchmark_subcommand == "diff":
         benchmark_diff_cmd(args)
+    elif args.benchmark_subcommand == "save":
+        benchmark_save_cmd(args)
     elif args.benchmark_subcommand == "run":
         benchmark_run_cmd(args)
     else:
         # No subcommand — print help for the benchmark parser
-        print("Usage: ziomek benchmark {list,diff,run} [options]")
+        print("Usage: ziomek benchmark {list,diff,save,run} [options]")
         print()
         print("Benchmark management commands:")
         print("  list    List saved benchmark runs")
         print("  diff    Compare two benchmark runs")
+        print("  save    Keep a run whose figures were made elsewhere, from the file holding them")
         print("  run     Run a benchmark (TTS accuracy, STT quality, or what speaking costs)")
 
 
@@ -325,6 +357,34 @@ def main():
         help="Benchmark store directory",
     )
     benchmark_diff_parser.set_defaults(func=benchmark_diff_cmd)
+
+    from ziomek.benchmark.store import KIND_WORDS
+
+    benchmark_save_parser = benchmark_sub.add_parser(
+        "save",
+        help="Keep a run whose figures were made elsewhere, from the file holding them",
+    )
+    benchmark_save_parser.add_argument("file", help="JSON file holding the results to keep")
+    benchmark_save_parser.add_argument(
+        "--kind",
+        choices=sorted(KIND_WORDS),
+        required=True,
+        help="What the figures measure: an accuracy run compares words, a speed run costs time",
+    )
+    benchmark_save_parser.add_argument(
+        "--tts-models", nargs="+", default=None, help="Models which spoke the words these figures compare"
+    )
+    benchmark_save_parser.add_argument(
+        "--stt-models", nargs="+", default=None, help="Models which heard the words these figures compare"
+    )
+    benchmark_save_parser.add_argument("--stt-engines", nargs="+", default=None, help="Engines which heard")
+    benchmark_save_parser.add_argument("--voices", nargs="+", default=None, help="Voices which spoke")
+    benchmark_save_parser.add_argument(
+        "--store-dir",
+        default="benchmarks",
+        help="Benchmark store directory",
+    )
+    benchmark_save_parser.set_defaults(func=benchmark_save_cmd)
 
     # Run benchmark subcommand
     benchmark_run_parser = benchmark_sub.add_parser(
