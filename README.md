@@ -308,7 +308,10 @@ The offline part of the suite covers the call record, the roster, skins and defi
 uv run python -m ziomek.cli benchmark run tts --tts-models "pocket_tts/english_2m_refl_2026-10,kokoro_onnx" --store
 uv run python -m ziomek.cli benchmark list
 uv run python -m ziomek.cli benchmark diff <run_a> <run_b>
+uv run python -m ziomek.cli benchmark save results.json --kind accuracy --tts-models english_2m_2026-10 --stt-models tiny.en
 ```
+
+`benchmark save` keeps a run whose figures were made somewhere else, from the file holding them. It states its kind, because a run written from a file would otherwise be read as whatever the store guesses; `--kind accuracy` is stored the way the store spells accuracy, so such a run still compares against one a runner made.
 
 `benchmark run tts` speaks a line through a voice of a speech model and hears it back through a hearing model, and answers how much of the line survived as a Levenshtein ratio and a word error rate; `benchmark run stt` does the same for the hearing side; `list` and `diff` read what was kept. [benchmarks/BENCHMARK-2026-11-28.md](benchmarks/BENCHMARK-2026-11-28.md) starts by saying what each figure means and which way is better — `lev` higher, `wer` lower — then states each flag with its default, holds the numbers this machine has produced, and says how much weight each of them carries — which matters, because two of the runs on disk hold one line each.
 

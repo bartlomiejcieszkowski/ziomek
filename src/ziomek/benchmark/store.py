@@ -17,6 +17,12 @@ logger = logging.getLogger(__name__)
 # end the process before either had started.
 SPEED_KIND = "speed"
 
+# The words a person may use for a kind when they write a run themselves, as from a file of figures. `accuracy`
+# is stored as nothing at all, because that is how the store already spells it -- a run carrying no kind word is
+# read as accuracy -- and a run which carried the word would refuse to be compared with one a runner made. The
+# word is for the person writing; the spelling stays here.
+KIND_WORDS = {"accuracy": "", "speed": SPEED_KIND}
+
 
 @dataclass
 class BenchmarkRun:
@@ -621,6 +627,13 @@ def main() -> None:
     save_parser.add_argument("--voices", nargs="+", default=None)
     save_parser.add_argument("--store-dir", default="benchmarks")
 
+    save_parser.add_argument(
+        "--kind",
+        choices=sorted(KIND_WORDS),
+        default=None,
+        help="What these figures measure, so the run is not read as whatever the store guesses",
+    )
+
     # list
     list_parser = sub.add_parser("list", help="List saved runs")
     list_parser.add_argument("--store-dir", default="benchmarks")
@@ -634,22 +647,23 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "save":
-        try:
-            with open(args.file, "r") as f:
-                data = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            print(f"Error reading {args.file}: {e}")
-            return
-        results = data.get("results", [])
-        run = create_run(
-            results=results,
-            tts_models=args.tts_models,
-            stt_models=args.stt_models,
-            stt_engines=args.engines,
-            tts_voices=args.voices,
+        # The command keeps a run from a file too, now, so this hands it over the way listing and comparing do.
+        # The entry point keeps its own spellings -- `--engines` for the words which heard -- and its own flag for
+        # nothing else: what is written is decided once, so a run built from one file is the same run whichever
+        # door it came through.
+        from ziomek.cli import benchmark_save_cmd
+
+        benchmark_save_cmd(
+            argparse.Namespace(
+                file=args.file,
+                kind=getattr(args, "kind", None),
+                tts_models=args.tts_models,
+                stt_models=args.stt_models,
+                stt_engines=args.engines,
+                voices=args.voices,
+                store_dir=args.store_dir,
+            )
         )
-        path = save_run(run, store_dir=args.store_dir)
-        print(f"Saved: {path}")
 
     elif args.command == "list":
         # The command answers this question, once. The table used to live here as well, written before runs
