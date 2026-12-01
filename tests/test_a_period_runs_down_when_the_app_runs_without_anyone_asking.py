@@ -68,6 +68,7 @@ def test_a_participant_that_left_is_not_moved_anymore():
     run(1000.5)
     assert reports == [], "a machine of a participant that left was moved"
 
+
 def test_a_period_named_for_a_participant_ends_while_the_app_only_runs_by_itself():
     """Nothing is asked of the app for a period to end, so the run it keeps ends it by itself."""
     import asyncio

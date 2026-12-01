@@ -201,7 +201,6 @@ def test_a_change_that_comes_through_the_tools_reaches_a_connected_page(app_runn
         assert page.receive_json()["kind"] == "room"
 
 
-
 def test_a_change_of_what_a_participant_shows_is_reported_as_its_own_change():
     """A change of what a participant shows is not a change to the room or to the record, so it has to be reported on its own."""
     reports = []
