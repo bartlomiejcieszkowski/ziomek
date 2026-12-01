@@ -106,6 +106,16 @@ class SpeechFamily(Protocol):
         """The languages a model of this family speaks."""
         ...
 
+    def voices_still_to_fetch(self) -> int | None:
+        """How many voices this family could speak here that it cannot yet name, or None.
+
+        A family which names every voice it can speak answers None, which is how a printed list tells a
+        family with nothing held back apart from one that keeps its voices as files elsewhere and brings one
+        down the first time it is asked for. A family which cannot ask what it holds answers None too, since
+        a number which might be wrong reads as a fact about the model.
+        """
+        ...
+
     def make(self, model: str | None, cache_dir: str | None = None) -> SpeechInstance:
         """One model of this family, made and not brought up yet, or left to the family.
 

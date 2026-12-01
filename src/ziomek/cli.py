@@ -62,13 +62,22 @@ def list_voices_cmd(args):
     """Print each voice a participant can be given, stated as voice@engine.
 
     What can be spoken is answered by the engine that would speak it, so nothing here holds a list of
-    voices; a family that is not installed answers none.
+    voices; a family that is not installed answers none. A family whose voices live as files it has not
+    downloaded yet says how many are missing, and says it where a pipe asked for names will not see it.
     """
     from ziomek.tts.engines import installed_families
 
     for family in installed_families(cache_dir=getattr(args, "cache_dir", None)):
-        for name in family.voices():
+        voices = family.voices()
+        for name in voices:
             print(f"{name}@{family.engine}")
+        held_back = family.voices_still_to_fetch()
+        if held_back:
+            print(
+                f"{family.engine}: {held_back} of its {len(voices) + held_back} voices are not on this "
+                f"machine yet, and are fetched the first time one of them is spoken",
+                file=sys.stderr,
+            )
 
 
 def scaffold_cmd(args):
