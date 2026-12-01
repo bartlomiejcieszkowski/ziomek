@@ -151,6 +151,21 @@ def benchmark_save_cmd(args):
     print(f"Saved: {path}")
 
 
+def _a_measurement_was_made(answered) -> int:
+    """The code a shell is left with after a benchmark was asked for.
+
+    Zero when figures came out, one when they did not. The reason is printed for a person to read, but a
+    script which asked for figures has to be told whether any came, and a measurement which spoke nothing --
+    a voice word the family does not hold, weights missing where the family looks, a listener which never
+    came up -- has until now answered zero like any other run. A request turned away by the parser keeps
+    answering argparse's own two, which is a different fault and stays distinct.
+    """
+    if answered is None:
+        # Nothing was attempted: the ask named no voice to speak with.
+        return 1
+    return 0 if answered else 1
+
+
 def benchmark_run_cmd(args):
     """Run a benchmark (TTS accuracy, STT quality, or what speaking costs)."""
     if args.benchmark_type == "tts":
@@ -158,7 +173,7 @@ def benchmark_run_cmd(args):
         from ziomek.config import named_tts_models
         from ziomek.tts.accuracy import main as accuracy_main
 
-        accuracy_main(
+        heard = accuracy_main(
             voices=args.voices,
             stt_models=args.stt_models,
             tts_models=named_tts_models(args.tts_models),
@@ -171,11 +186,12 @@ def benchmark_run_cmd(args):
             log_level=args.log_level,
             cache_dir=args.cache_dir,
         )
+        return _a_measurement_was_made(heard)
     elif args.benchmark_type == "stt":
         # Run STT quality benchmark
         from ziomek.stt.benchmark import main as stt_benchmark_main
 
-        stt_benchmark_main(
+        answered = stt_benchmark_main(
             engines=args.engines,
             voices=args.voices,
             models=args.stt_models,
@@ -186,12 +202,13 @@ def benchmark_run_cmd(args):
             store_dir=args.store_dir,
             log_level=args.log_level,
         )
+        return _a_measurement_was_made(answered)
     elif args.benchmark_type == "speed":
         # Speak the lines and time them; no listener is involved either way.
         from ziomek.benchmark.speed import main as speed_main
         from ziomek.config import named_tts_models
 
-        speed_main(
+        outcome = speed_main(
             models=named_tts_models(args.tts_models),
             voices=args.voices,
             categories=args.categories,
@@ -201,20 +218,22 @@ def benchmark_run_cmd(args):
             store_dir=args.store_dir,
             log_level=args.log_level,
         )
+        return _a_measurement_was_made(outcome.rows if outcome is not None else None)
     else:
         args.benchmark_parser.print_help()
+        return 0
 
 
 def benchmark_cmd(args):
     """Handle benchmark subcommands."""
     if args.benchmark_subcommand == "list":
-        benchmark_list_cmd(args)
+        return benchmark_list_cmd(args) or 0
     elif args.benchmark_subcommand == "diff":
-        benchmark_diff_cmd(args)
+        return benchmark_diff_cmd(args) or 0
     elif args.benchmark_subcommand == "save":
-        benchmark_save_cmd(args)
+        return benchmark_save_cmd(args) or 0
     elif args.benchmark_subcommand == "run":
-        benchmark_run_cmd(args)
+        return benchmark_run_cmd(args) or 0
     else:
         # No subcommand — print help for the benchmark parser
         print("Usage: ziomek benchmark {list,diff,save,run} [options]")
@@ -618,17 +637,26 @@ def main():
         except ValueError as exc:
             parser.error(str(exc))
 
+    return _the_code_of_the_command_asked_for(args)
+
+
+def _the_code_of_the_command_asked_for(args) -> int:
+    """What a command answers is the code the shell is left with.
+
+    A command which printed what it was asked for answers nothing of its own, and nothing of its own is zero.
+    """
     if args.list_tts_models:
-        list_tts_models_cmd(args)
-    elif args.list_tts_voices:
-        list_voices_cmd(args)
-    elif args.scaffold_config:
-        scaffold_cmd(args)
-    elif args.benchmark_command == "benchmark":
-        benchmark_cmd(args)
-    else:
-        serve_cmd(args)
+        return list_tts_models_cmd(args) or 0
+    if args.list_tts_voices:
+        return list_voices_cmd(args) or 0
+    if args.scaffold_config:
+        return scaffold_cmd(args) or 0
+    if args.benchmark_command == "benchmark":
+        return benchmark_cmd(args) or 0
+    return serve_cmd(args) or 0
 
 
 if __name__ == "__main__":
-    main()
+    # Started as a module, as much as installed as a command, the answer a command gave is the code the
+    # shell should be left with.
+    sys.exit(main())
