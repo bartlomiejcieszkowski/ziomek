@@ -102,3 +102,33 @@ def test_a_torch_kokoro_family_speaks_no_voices_before_any_are_downloaded(tmp_pa
     empty_cache.mkdir()
 
     assert a_family(cache_dir=str(empty_cache)).voices() == []
+
+
+def test_a_family_with_voices_only_in_the_repo_says_how_many_are_left_to_fetch(a_cache_holding_two_voices, monkeypatch):
+    """One name out of many reads as a one-voice model, so the family states what it has not fetched.
+
+    The package brings a voice down the first time it is asked for, which means the names this family can
+    answer are only the ones this machine has already seen. How many more it could speak is asked of the
+    repo, and stated, rather than left for a reader to guess at from a short list.
+    """
+    from ziomek.tts.engines import kokoro as engine
+
+    monkeypatch.setattr(engine, "repo_voice_count", lambda cache_dir=None: 54)
+
+    family = a_family(cache_dir=str(a_cache_holding_two_voices))
+
+    assert family.voices() == ["af_heart", "am_michael"]
+    assert family.voices_still_to_fetch() == 52, (
+        "two voices are here and fifty-four are held by the model, so fifty-two remain to fetch"
+    )
+
+
+def test_a_family_that_cannot_ask_the_repo_states_no_number_of_voices_left_to_fetch(
+    a_cache_holding_two_voices, monkeypatch
+):
+    """A count which could be wrong is worse than no count, since it is read as a fact about the model."""
+    from ziomek.tts.engines import kokoro as engine
+
+    monkeypatch.setattr(engine, "repo_voice_count", lambda cache_dir=None: None)
+
+    assert a_family(cache_dir=str(a_cache_holding_two_voices)).voices_still_to_fetch() is None

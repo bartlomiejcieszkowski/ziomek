@@ -144,6 +144,10 @@ class PocketTTSFamily:
             return []
         return catalog_voices()
 
+    def voices_still_to_fetch(self) -> int | None:
+        """Nothing to add: the names this family answers are all the voices it can ever speak."""
+        return None
+
     def models(self) -> list[str]:
         """The models this family can be asked for, in the order its own folder holds them.
 

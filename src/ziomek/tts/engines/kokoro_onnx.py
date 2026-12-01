@@ -270,6 +270,11 @@ class KokoroOnnxFamily:
         model_file = _files(folder, MODEL_SUFFIXES)[0]
         return [model_file.name.removesuffix(model_file.suffix)]
 
+    def voices_still_to_fetch(self) -> int | None:
+        """Nothing to add: every voice of the bundle in hand is named, and a family with no bundle to read
+        speaks no voices at all, so there is nothing here which is spoken without being named."""
+        return None
+
     def languages(self, model: str | None) -> list[str]:
         """The words this model speaks text in — the one language this model was trained for."""
         return ["english"]

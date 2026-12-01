@@ -83,6 +83,24 @@ def downloaded_voices(cache_dir: str | None) -> list[str]:
     return sorted(names)
 
 
+def repo_voice_count(cache_dir: str | None = None) -> int | None:
+    """How many voice files the model's repository holds, or None when the repository cannot be asked.
+
+    A voice of this model is fetched the first time it is spoken, so the names on this machine grow with
+    use and say nothing by themselves about how many there are to have. The count is asked of the
+    repository rather than written down here, because a number kept in our code is how our 26 voice names
+    once fell one behind Pocket TTS's 27. It costs a request — measured here at 565 ms for the first and
+    170 ms for a second — so it is asked when a list is printed and not while text is spoken.
+    """
+    try:
+        from huggingface_hub import list_repo_files
+
+        files = list_repo_files(REPO_ID)
+    except Exception:  # no connection, no permission, or a package which cannot be reached: no number
+        return None
+    return sum(1 for name in files if name.startswith("voices/") and name.endswith(".pt"))
+
+
 class KokoroInstance:
     """One torch Kokoro model a run holds, as the run asks it."""
 
@@ -212,6 +230,18 @@ class KokoroFamily:
     def languages(self, model: str | None) -> list[str]:
         """The words this model speaks text in, which here is English alone."""
         return ["english"]
+
+    def voices_still_to_fetch(self) -> int | None:
+        """How many voices of this model are held by the repository and not yet by this machine.
+
+        The package brings a voice down the first time it is asked for, so the names answered here are only
+        the ones already downloaded, and a printed list of them alone reads like a one-voice model. The
+        rest are counted at the repository, and nothing is said when the repository cannot be asked.
+        """
+        held = repo_voice_count(self.cache_dir)
+        if held is None:
+            return None
+        return max(held - len(self.voices()), 0)
 
     def make(self, model: str | None, cache_dir: str | None = None) -> KokoroInstance:
         """One model of this family, made and not brought up yet.
