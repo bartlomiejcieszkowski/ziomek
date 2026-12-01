@@ -39,6 +39,52 @@ def a_family(folder: Path | None = None, session=None):
     return KokoroOnnxFamily(folder=folder, session=session)
 
 
+@pytest.fixture
+def a_folder_holding_a_voice_bundle_that_can_be_read(tmp_path):
+    """A folder whose voices bundle is a real archive of names, though no model was opened.
+
+    The bundle the package writes is an archive with one entry per voice, named for that voice, so the
+    names are in the file itself and reading them costs a fraction of the bundle. The bytes of a real
+    bundle are not needed here; the shape of one is.
+    """
+    import numpy as np
+
+    folder = tmp_path / "kokoro-v1.0"
+    folder.mkdir()
+    (folder / "kokoro-v1.0.onnx").write_bytes(b"not a real model")
+    # The bundle is saved through an open handle, since saving to a name without the extension would
+    # have that extension added and leave the family looking at an empty folder.
+    with open(folder / "voices-v1.0.bin", "wb") as bundle:
+        np.savez(
+            bundle,
+            af_heart=np.ones((510, 1, 256), np.float32),
+            am_michael=np.zeros((510, 1, 256), np.float32),
+        )
+    return folder
+
+
+def test_the_names_a_family_answers_with_nothing_loaded_come_from_the_bundle_that_holds_them(
+    a_folder_holding_a_voice_bundle_that_can_be_read, monkeypatch
+):
+    """Naming the voices of this family must not be the same work as bringing it up.
+
+    A printed list is asked for what a family can speak long before anything is spoken, and this family
+    holds 54 names for this machine. So the names are read from the bundle, and the model is left on disk.
+    """
+    importorskip = pytest.importorskip("kokoro_onnx")
+
+    def a_model_that_refuses_to_be_opened(*args, **kwargs):
+        raise AssertionError("a voice list was asked for, and the model was opened to answer it")
+
+    monkeypatch.setattr(importorskip, "Kokoro", a_model_that_refuses_to_be_opened, raising=True)
+
+    family = a_family(folder=a_folder_holding_a_voice_bundle_that_can_be_read)
+
+    assert family.voices() == ["af_heart", "am_michael"], (
+        "the names held in the bundle were not answered, so a printed list would hide a family it can speak"
+    )
+
+
 def test_a_family_not_installed_here_says_so_rather_than_making_an_instance(monkeypatch, tmp_path):
     import ziomek.tts.engines.kokoro_onnx as onnx
 
