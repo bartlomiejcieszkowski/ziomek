@@ -51,7 +51,9 @@ def test_a_run_kept_from_a_speed_measurement_states_its_kind(tmp_path, monkeypat
 
     monkeypatch.setattr("ziomek.benchmark.speed.measure_speed", lambda **kw: a_result())
 
-    run = main(
+    # The speakings come back whether or not a run was kept, and the run itself only when it was, so the kept
+    # run is read off what the measurement stated.
+    stated = main(
         models=["fake_tts/fake-model"],
         voices=["cosette"],
         categories=["simple"],
@@ -60,6 +62,8 @@ def test_a_run_kept_from_a_speed_measurement_states_its_kind(tmp_path, monkeypat
         store_dir=str(tmp_path),
     )
 
+    assert stated is not None
+    run = stated.run
     assert run is not None
     assert run.kind == "speed"
     assert load_run(run.run_id, store_dir=str(tmp_path)).kind == "speed"
@@ -96,7 +100,7 @@ def test_a_measurement_which_spoke_nothing_is_still_kept_and_named(tmp_path, mon
     }
     monkeypatch.setattr("ziomek.benchmark.speed.measure_speed", lambda **kw: empty)
 
-    run = main(
+    stated = main(
         models=["kokoro_onnx"],
         voices=["af_heart"],
         categories=None,
@@ -105,6 +109,8 @@ def test_a_measurement_which_spoke_nothing_is_still_kept_and_named(tmp_path, mon
         store_dir=str(tmp_path),
     )
 
+    assert stated is not None
+    run = stated.run
     assert run is not None and run.measured_nothing is True
     assert "measured nothing" in capsys.readouterr().out
     assert load_run(run.run_id, store_dir=str(tmp_path)).not_measured == empty["not_measured"]

@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -28,6 +29,20 @@ from ziomek.tts.voice import VoiceStateCache
 logger = logging.getLogger(__name__)
 
 KIND = "speed"
+
+
+@dataclass(frozen=True)
+class SpeedOutcome:
+    """What a speed measurement came to: the speakings it costed, and the run it kept when one was asked for.
+
+    The speakings travel with the outcome whether or not a run was kept, because the command line has to say
+    whether any figures came out at all, and a measurement which was not stored has no id a reader could be
+    sent back to for them. A run which measured nothing is still a run, so keeping one is not the same as
+    measuring something.
+    """
+
+    rows: list[dict[str, Any]]
+    run: BenchmarkRun | None = None
 
 
 def _cpu_seconds() -> tuple[float, float]:
@@ -282,12 +297,14 @@ def main(
     store: bool = False,
     store_dir: str = "benchmarks",
     log_level: str = "WARNING",
-) -> BenchmarkRun | None:
+) -> SpeedOutcome | None:
     """Speak, print what it costed, and keep the run when asked.
 
-    The run is returned only when it was kept, because figures which were not kept have no id a reader can
-    ask for again. A run which spoke nothing is still kept and says so, since an attempt which failed is a
-    fact about this machine that a reader wants before they conclude a family is fast.
+    The speakings are answered whether or not a run was kept, since the caller has to be able to say whether
+    figures came out; the run comes back only when it was kept, because figures which were not kept have no
+    id a reader can ask for again. A run which spoke nothing is still kept and says so, since an attempt
+    which failed is a fact about this machine that a reader wants before they conclude a family is fast.
+    Nothing at all is answered when the ask named no voice, which was refused rather than measured.
     """
     logging.basicConfig(level=getattr(logging, log_level.upper(), logging.WARNING))
 
@@ -308,7 +325,7 @@ def main(
     )
     print_speed_table(result)
     if not store:
-        return None
+        return SpeedOutcome(rows=result["rows"])
     answered = sorted({str(row["tts_model"]) for row in result["rows"] if "wall_s" in row})
     run = create_run(
         results=result["rows"],
@@ -323,4 +340,4 @@ def main(
         print(f"measured nothing: {why_a_run_measured_nothing(run)}")
     path = save_run(run, store_dir=store_dir)
     print(f"run stored: {run.run_id} -> {path}")
-    return run
+    return SpeedOutcome(rows=result["rows"], run=run)
