@@ -257,6 +257,24 @@ def realtime_factor(rows: list[dict[str, Any]]) -> float | None:
     return sum(float(row["audio_s"]) for row in spoken) / wall
 
 
+def _print_the_speed_of_each_text_kind(spoken: list[dict[str, Any]]) -> None:
+    """Print each kind of text it spoke, so the longest one does not speak for the whole run.
+
+    One summed factor was all that was printed, while the figures per kind were stored in every kept run. A
+    `long` line of 322 words carried 358 of a run's 413 audio seconds and 23.2 of its 27.1 wall seconds, so the
+    single number a reader judged the measurement by described that paragraph more than anything else spoken.
+    """
+    for category in sorted({str(row["category"]) for row in spoken if "category" in row}):
+        group = [row for row in spoken if row.get("category") == category]
+        wall = sum(float(row["wall_s"]) for row in group)
+        audio = sum(float(row["audio_s"]) for row in group)
+        if wall <= 0.0:
+            continue
+        print(
+            f"  {category}: {len(group)} speakings  audio {audio:.2f} s  wall {wall:.2f} s  x realtime {audio / wall:.1f}"
+        )
+
+
 def print_speed_table(result: dict[str, Any]) -> None:
     """Print what speaking costed: wall time beside CPU time, and speed against realtime.
 
@@ -272,6 +290,7 @@ def print_speed_table(result: dict[str, Any]) -> None:
         print("nothing was spoken, so no speed is stated")
     else:
         print(f"x realtime {factor:.1f} (audio seconds per wall second, summed)")
+        _print_the_speed_of_each_text_kind(spoken)
     seen: list[tuple[str, str]] = []
     for row in spoken:
         pair = (str(row["tts_model"]), str(row["voice"]))
