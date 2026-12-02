@@ -3,6 +3,10 @@ from fastapi.testclient import TestClient
 
 from ziomek import server
 from ziomek.avatar.state_machine import AvatarStateMachine
+
+# The app under test is started and stopped around every request here, and that shutdown is the cost
+# (measured: 174 s across 40 tests, nearly all of it teardown). A simple run skips them: `-m "not long"`.
+pytestmark = pytest.mark.long
 from ziomek.scheduler import clear, register, run
 from ziomek.server import create_app
 

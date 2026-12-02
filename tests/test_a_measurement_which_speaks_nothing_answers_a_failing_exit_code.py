@@ -131,6 +131,7 @@ def test_the_command_line_carries_the_code_of_the_measurement_it_ran():
     assert ran.called
 
 
+@pytest.mark.long  # starts `python -m ziomek.cli` for real, so the interpreter's import is paid
 def test_running_the_module_leaves_the_code_of_the_measurement_it_ran():
     """The verdict has to survive the way most people start this: `python -m ziomek.cli`.
 
@@ -168,6 +169,7 @@ def test_running_the_module_leaves_the_code_of_the_measurement_it_ran():
     )
 
 
+@pytest.mark.long  # starts `python -m ziomek.cli` for real, so the interpreter's import is paid
 def test_running_the_module_answers_zero_for_a_list_it_was_asked_to_print():
     import subprocess
     import sys

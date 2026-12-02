@@ -1,10 +1,15 @@
 """What a browser gets when it asks for a file the page links to."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.roster_page_helpers import RESOURCES, page_shell
 from ziomek import server
 from ziomek.config import Settings
+
+# A page is served by a whole app, one per test, and starting it costs seconds here (measured: 55 s over 10
+# tests). The file's subject is which type a part is answered as, which a simple run does not need to reprove.
+pytestmark = pytest.mark.long
 
 
 def app(dev_mode):
