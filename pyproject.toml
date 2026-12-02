@@ -35,6 +35,11 @@ ziomek = "ziomek.cli:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# A spacy model is published only as a release wheel on GitHub, with no name on the Python package index, so
+# it can only be asked for by its URL. Hatchling refuses direct references in metadata until told otherwise.
+[tool.hatch.metadata]
+allow-direct-references = true
+
 [tool.hatch.build]
 only-packages = true
 
@@ -76,13 +81,29 @@ stt = ["RealtimeSTT[faster-whisper]>=0.4", "silero-vad>=6.0"]
 # Speech families beyond Pocket TTS. Both kokoro packages are offered, because they answer different
 # machines: the torch one brings its own weights and reaches the hub for them at load, the ONNX one
 # reads two files it is pointed at and reaches nothing.
-kokoro = ["kokoro>=0.9.4,<0.10"]
+# `misaki[en]`, which `kokoro` needs for American English, names `spacy` but not the spacy *model*: the first
+# line phonemized runs `spacy.cli.download("en_core_web_sm")` from a GitHub release URL (measured here:
+# `Downloading en-core-web-sm (12.2MiB)` … `Installed 1 package en-core-web-sm==3.8.0`), part way through a
+# run and outside the lock file. The wheel pinned below is byte for byte the one that downloader asks for,
+# so an install brings the model and nothing arrives mid-run.
+kokoro = [
+    "kokoro>=0.9.4,<0.10",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+]
 # The ONNX path phonemizes with espeak-ng data carried by espeakng-loader inside the venv, and keeps
 # `kokoro` here too so `ziomek[kokoro-onnx]` can be asked of a run that names either engine.
-kokoro-onnx = ["kokoro-onnx>=0.6.1,<0.7", "kokoro>=0.9.4,<0.10"]
-# An extra cannot name other extras (PEP 621 asks for requirements here), so the two lines above are
+kokoro-onnx = [
+    "kokoro-onnx>=0.6.1,<0.7",
+    "kokoro>=0.9.4,<0.10",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+]
+# An extra cannot name other extras (PEP 621 asks for requirements here), so the lines above are
 # repeated and not hidden behind a name an installer would refuse to resolve.
-tts-all = ["kokoro>=0.9.4,<0.10", "kokoro-onnx>=0.6.1,<0.7"]
+tts-all = [
+    "kokoro>=0.9.4,<0.10",
+    "kokoro-onnx>=0.6.1,<0.7",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+]
 
 [dependency-groups]
 dev = [
