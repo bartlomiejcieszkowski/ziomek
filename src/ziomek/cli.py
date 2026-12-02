@@ -166,6 +166,27 @@ def _a_measurement_was_made(answered) -> int:
     return 0 if answered else 1
 
 
+def _the_code_of_a_model_word_that_names_nothing_here(models: list[str]) -> int | None:
+    """None when every word names something this app answers; two when one of them does not, said aloud.
+
+    The check happens here because both speech runners load before they report. Measured through
+    `ziomek benchmark run speed` before it existed: asking for `kokoro_onnx/` (a family stated, no model in
+    it) cost 2.98 s and answered exit 1 with `not measured kokoro_onnx: kokoro_onnx did not come ready`, and
+    `notanengine/x` cost 2.60 s before saying the engine was unknown — both of which the word itself states,
+    in microseconds (measured: 0.00 ms and 0.01 ms through `model_name_known_here`, the same check the app
+    path makes). A **bare** word is left alone here: telling a typo from a real model name would mean asking
+    every family what it holds, which measured 1.9 s of import for Pocket TTS alone — as much as simply trying
+    it — and would refuse names a family can speak but does not list.
+    """
+    for word in models:
+        try:
+            model_name_known_here(word)
+        except ValueError as refused:
+            print(f"nothing was measured, because the ask was wrong: {refused}", file=sys.stderr)
+            return 2
+    return None
+
+
 def benchmark_run_cmd(args):
     """Run a benchmark (TTS accuracy, STT quality, or what speaking costs)."""
     if args.benchmark_type == "tts":
@@ -173,10 +194,15 @@ def benchmark_run_cmd(args):
         from ziomek.config import named_tts_models
         from ziomek.tts.accuracy import main as accuracy_main
 
+        asked_for = named_tts_models(args.tts_models)
+        refused = _the_code_of_a_model_word_that_names_nothing_here(asked_for)
+        if refused is not None:
+            return refused
+
         heard = accuracy_main(
             voices=args.voices,
             stt_models=args.stt_models,
-            tts_models=named_tts_models(args.tts_models),
+            tts_models=asked_for,
             categories=args.categories,
             iterations=args.iterations,
             output=args.output,
@@ -208,8 +234,13 @@ def benchmark_run_cmd(args):
         from ziomek.benchmark.speed import main as speed_main
         from ziomek.config import named_tts_models
 
+        asked_for = named_tts_models(args.tts_models)
+        refused = _the_code_of_a_model_word_that_names_nothing_here(asked_for)
+        if refused is not None:
+            return refused
+
         outcome = speed_main(
-            models=named_tts_models(args.tts_models),
+            models=asked_for,
             voices=args.voices,
             categories=args.categories,
             iterations=args.iterations,
