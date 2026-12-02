@@ -4231,11 +4231,13 @@ dependencies = [
 kokoro = [
     { name = "en-core-web-sm" },
     { name = "kokoro" },
+    { name = "phonemizer" },
 ]
 kokoro-onnx = [
     { name = "en-core-web-sm" },
     { name = "kokoro" },
     { name = "kokoro-onnx" },
+    { name = "phonemizer" },
 ]
 stt = [
     { name = "realtimestt", extra = ["faster-whisper"] },
@@ -4245,6 +4247,7 @@ tts-all = [
     { name = "en-core-web-sm" },
     { name = "kokoro" },
     { name = "kokoro-onnx" },
+    { name = "phonemizer" },
 ]
 
 [package.dev-dependencies]
@@ -4274,6 +4277,9 @@ requires-dist = [
     { name = "kokoro-onnx", marker = "extra == 'tts-all'", specifier = ">=0.6.1,<0.7" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "numpy", specifier = ">=1.24" },
+    { name = "phonemizer", marker = "extra == 'kokoro'", specifier = ">=3.6,<4" },
+    { name = "phonemizer", marker = "extra == 'kokoro-onnx'", specifier = ">=3.6,<4" },
+    { name = "phonemizer", marker = "extra == 'tts-all'", specifier = ">=3.6,<4" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "pocket-tts", specifier = ">=3.0" },
     { name = "pydantic", specifier = ">=2.0" },

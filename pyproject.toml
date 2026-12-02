@@ -86,8 +86,14 @@ stt = ["RealtimeSTT[faster-whisper]>=0.4", "silero-vad>=6.0"]
 # `Downloading en-core-web-sm (12.2MiB)` … `Installed 1 package en-core-web-sm==3.8.0`), part way through a
 # run and outside the lock file. The wheel pinned below is byte for byte the one that downloader asks for,
 # so an install brings the model and nothing arrives mid-run.
+# `phonemizer` is named here for a different reason again: `misaki/espeak.py:1-4` does `import phonemizer`,
+# but only `kokoro-onnx` asks for the real one — `misaki[en]` asks for `phonemizer-fork`, which installs the
+# same module under its own name without declaring the other. Syncing `--extra kokoro` alone into a venv which
+# had both printed `- phonemizer==3.6.0` and left that import raising `ModuleNotFoundError`, so an extra has
+# to ask for the module itself rather than inherit it from whichever extra happened to be installed first.
 kokoro = [
     "kokoro>=0.9.4,<0.10",
+    "phonemizer>=3.6,<4",
     "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 ]
 # The ONNX path phonemizes with espeak-ng data carried by espeakng-loader inside the venv, and keeps
@@ -95,6 +101,7 @@ kokoro = [
 kokoro-onnx = [
     "kokoro-onnx>=0.6.1,<0.7",
     "kokoro>=0.9.4,<0.10",
+    "phonemizer>=3.6,<4",
     "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 ]
 # An extra cannot name other extras (PEP 621 asks for requirements here), so the lines above are
@@ -102,6 +109,7 @@ kokoro-onnx = [
 tts-all = [
     "kokoro>=0.9.4,<0.10",
     "kokoro-onnx>=0.6.1,<0.7",
+    "phonemizer>=3.6,<4",
     "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 ]
 
