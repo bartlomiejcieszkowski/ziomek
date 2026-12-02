@@ -116,10 +116,14 @@ def benchmark_list_cmd(args):
 
 
 def benchmark_diff_cmd(args):
+    """Answer 1 when the store cannot answer the ask. A printed `Error: One or both runs not found` reads
+    like a result to a person and like success to a script, which is the same fault the runners had.
+    """
     from ziomek.benchmark.store import diff_runs, print_diff
 
     diff = diff_runs(args.run_a, args.run_b, store_dir=args.store_dir)
     print_diff(diff)
+    return 0 if "error" not in diff else 1
 
 
 def benchmark_save_cmd(args):
@@ -135,7 +139,9 @@ def benchmark_save_cmd(args):
         # Said rather than raised, as the entry point which used to own this did: someone holding a file of
         # figures wants to know what is wrong with the file, not to read a traceback of it.
         print(f"Error reading {args.file}: {exc}")
-        return
+        # Said rather than raised, as the entry point which used to own this did. It still failed, and a
+        # script asking for figures to be kept has to be told that none were.
+        return 1
 
     run = create_run(
         results=data.get("results", []),
