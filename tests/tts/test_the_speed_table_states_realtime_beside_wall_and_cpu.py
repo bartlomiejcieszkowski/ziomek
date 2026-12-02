@@ -29,6 +29,40 @@ def a_result():
     }
 
 
+def a_result_of_two_categories():
+    """Two texts whose speeds differ, one of them long enough to hide the other in a total.
+
+    The shape is measured, not imagined: in `benchmarks/20261128T105957Z.json` one `long` text of 322 words
+    carried 358 of the run's 413 audio seconds and 23.2 of its 27.1 wall seconds, so the one summed figure a
+    reader saw described that paragraph rather than the run.
+    """
+    result = a_result()
+    long_line = dict(result["rows"][0])
+    long_line.update({"category": "long", "text": "A paragraph of three hundred words.", "take": 1})
+    short_line = dict(result["rows"][0])
+    long_line.update({"wall_s": 2.0, "cpu_user_s": 1.9, "cpu_system_s": 0.02, "audio_s": 30.0})
+    result["rows"].append(long_line)
+    return result
+
+
+def test_the_table_states_the_speed_of_each_category_apart(capsys):
+    """One summed figure lets the longest text speak for the whole run; per-category figures cannot hide it.
+
+    The figures per category were already stored in every kept run and never printed, so a person judging a
+    measurement from the terminal read a number belonging mostly to one paragraph.
+    """
+    print_speed_table(a_result_of_two_categories())
+    out = capsys.readouterr().out
+    assert "x realtime 14.5" in out, f"the summed figure stopped being stated: {out!r}"
+    stated = {line.split(":")[0].strip(): line for line in out.splitlines()}
+    assert "simple" in stated and "x realtime 10.0" in stated["simple"], (
+        f"the speed of the short text was not stated apart: {out!r}"
+    )
+    assert "long" in stated and "x realtime 15.0" in stated["long"], (
+        f"the speed of the long text was not stated apart: {out!r}"
+    )
+
+
 def test_the_realtime_factor_is_audio_seconds_over_wall_seconds():
     assert realtime_factor(a_result()["rows"]) == pytest.approx(10.0)
 
