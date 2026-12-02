@@ -83,22 +83,66 @@ def downloaded_voices(cache_dir: str | None) -> list[str]:
     return sorted(names)
 
 
-def repo_voice_count(cache_dir: str | None = None) -> int | None:
-    """How many voice files the model's repository holds, or None when the repository cannot be asked.
+def _is_voice_file(name: str) -> bool:
+    """Whether a path of the model's repository names one voice file."""
+    return name.startswith("voices/") and name.endswith(".pt")
 
-    A voice of this model is fetched the first time it is spoken, so the names on this machine grow with
-    use and say nothing by themselves about how many there are to have. The count is asked of the
-    repository rather than written down here, because a number kept in our code is how our 26 voice names
-    once fell one behind Pocket TTS's 27. It costs a request — measured here at 565 ms for the first and
-    170 ms for a second — so it is asked when a list is printed and not while text is spoken.
+
+def repo_voice_names(cache_dir: str | None = None) -> list[str] | None:
+    """The voices this model's repository holds, or None when the repository cannot be asked.
+
+    Asked of the repository rather than written down here, because a list kept in our code is how our 26
+    voice names once fell one behind Pocket TTS's 27. It costs a request — measured here at 565 ms for the
+    first and 170 ms for a second — so it is asked when a list is printed or voices are fetched on purpose,
+    and never while text is spoken.
     """
     try:
         from huggingface_hub import list_repo_files
 
         files = list_repo_files(REPO_ID)
-    except Exception:  # no connection, no permission, or a package which cannot be reached: no number
+    except Exception:  # no connection, no permission, or a package which cannot be reached: no answer
         return None
-    return sum(1 for name in files if name.startswith("voices/") and name.endswith(".pt"))
+    return sorted(name.removeprefix("voices/").removesuffix(".pt") for name in files if _is_voice_file(name))
+
+
+def repo_voice_count(cache_dir: str | None = None) -> int | None:
+    """How many voice files the model's repository holds, or None when the repository cannot be asked.
+
+    A voice of this model is fetched the first time it is spoken, so the names on this machine grow with
+    use and say nothing by themselves about how many there are to have.
+    """
+    names = repo_voice_names(cache_dir)
+    if names is None:
+        return None
+    return len(names)
+
+
+def _download_a_voice(name: str, where: Path | None) -> str:
+    """Fetch one voice file into the cache this app would read it back from.
+
+    Only a folder the app was given is named. The package's own default is left to it, because a path we
+    guessed at could put a voice where neither this app nor the package thinks to look for one.
+    """
+    from huggingface_hub import hf_hub_download
+
+    if where is None:
+        return hf_hub_download(repo_id=REPO_ID, filename=f"voices/{name}.pt")
+    return hf_hub_download(repo_id=REPO_ID, filename=f"voices/{name}.pt", cache_dir=str(where))
+
+
+def fetch_voice(name: str, cache_dir: str | None = None) -> bool:
+    """Bring one voice of this model onto this machine, answering whether it came.
+
+    A voice which would not download is logged and answered false rather than raised: a run which asked for
+    fifty voices should keep the forty-nine it got, and say which one is missing.
+    """
+    where = Path(cache_dir) if cache_dir else None
+    try:
+        _download_a_voice(name, where)
+    except Exception as exc:  # no connection, no permission: the voice stays where it is, and is named
+        logger.warning("voice %s of %s could not be fetched: %s", name, REPO_ID, exc)
+        return False
+    return True
 
 
 class KokoroInstance:
@@ -242,6 +286,21 @@ class KokoroFamily:
         if held is None:
             return None
         return max(held - len(self.voices()), 0)
+
+    def fetch_voices(self, cache_dir: str | None = None) -> list[str] | None:
+        """Bring the voices of this model which are held at the repository onto this machine.
+
+        A speaking brings down the voice it needs by itself, so fetching is for someone who would rather pay
+        for it once, before a run rather than inside one: `ziomek --fetch-voices`. A voice which would not
+        download is left out of the answer rather than raised, and **None** answers a family which could not
+        ask the repository what it holds — no promise is made about a download which may never have started.
+        """
+        where = cache_dir or self.cache_dir
+        wanted = repo_voice_names(where)
+        if wanted is None:
+            return None
+        already_here = set(self.voices())
+        return sorted(name for name in wanted if name not in already_here and fetch_voice(name, where))
 
     def make(self, model: str | None, cache_dir: str | None = None) -> KokoroInstance:
         """One model of this family, made and not brought up yet.

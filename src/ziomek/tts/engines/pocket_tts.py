@@ -148,6 +148,10 @@ class PocketTTSFamily:
         """Nothing to add: the names this family answers are all the voices it can ever speak."""
         return None
 
+    def fetch_voices(self, cache_dir: str | None = None) -> list[str] | None:
+        """**[]**: this family keeps no voice back, so there is nothing here to bring down."""
+        return []
+
     def models(self) -> list[str]:
         """The models this family can be asked for, in the order its own folder holds them.
 

@@ -75,9 +75,37 @@ def list_voices_cmd(args):
         if held_back:
             print(
                 f"{family.engine}: {held_back} of its {len(voices) + held_back} voices are not on this "
-                f"machine yet, and are fetched the first time one of them is spoken",
+                f"machine yet, and are fetched the first time one of them is spoken (or now, with "
+                f"--fetch-voices)",
                 file=sys.stderr,
             )
+
+
+def fetch_voices_cmd(args):
+    """Bring down the voices a family keeps at its repository, and say what came.
+
+    A speaking brings the voice it needs down by itself, so a fetch is only ever an errand run in advance. What
+    a family answers is stated as it was answered, because the three answers mean different things (see
+    `SpeechFamily.fetch_voices`): names fetched, nothing to fetch, or voices which cannot be fetched one by
+    voice — and a family which cannot be asked at all, which reads the same way from here. A command where some
+    family could not be served leaves a failing code: the ask was sound and nothing was done about it.
+    """
+    from ziomek.tts.engines import installed_families
+
+    where = getattr(args, "cache_dir", None)
+    could_not = 0
+    for family in installed_families(cache_dir=where):
+        fetched = family.fetch_voices(cache_dir=where)
+        if fetched is None:
+            print(f"{family.engine}: voices are not fetched one by voice here")
+            could_not += 1
+        elif fetched:
+            print(f"{family.engine}: fetched {len(fetched)} voices")
+            for name in fetched:
+                print(f"  {name}@{family.engine}")
+        else:
+            print(f"{family.engine}: nothing to fetch")
+    return 1 if could_not else 0
 
 
 def scaffold_cmd(args):
@@ -306,6 +334,13 @@ def main():
         dest="list_tts_voices",
         action="store_true",
         help="Print the voices a participant can be given, stated as voice@engine, and exit",
+    )
+    parser.add_argument(
+        "--fetch-voices",
+        dest="fetch_voices",
+        action="store_true",
+        help="Bring down the voices a family keeps at its repository, and exit (a speaking fetches "
+        "the voice it needs by itself, so this is only to pay for them once, in advance)",
     )
     parser.add_argument("--voice", type=str, default="default", help="Voice to use (default: default)")
     parser.add_argument("--cache-dir", type=str, default=None, help="Cache directory for TTS")
@@ -686,6 +721,8 @@ def _the_code_of_the_command_asked_for(args) -> int:
         return list_tts_models_cmd(args) or 0
     if args.list_tts_voices:
         return list_voices_cmd(args) or 0
+    if args.fetch_voices:
+        return fetch_voices_cmd(args)
     if args.scaffold_config:
         return scaffold_cmd(args) or 0
     if args.benchmark_command == "benchmark":
