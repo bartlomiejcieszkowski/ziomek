@@ -86,8 +86,9 @@ def fetch_voices_cmd(args):
 
     A speaking brings the voice it needs down by itself, so a fetch is only ever an errand run in advance. What a
     family answers is stated as it was answered, because its answers mean different things (see
-    `SpeechFamily.fetch_voices`): names fetched, nothing to fetch, or voices this family never fetches singly —
-    the last being a fact about how it keeps its voices, not a failed ask, so it leaves the code alone. Only a
+    `SpeechFamily.fetch_voices`): names fetched, nothing to fetch, or voices this family keeps as one bundle it
+    cannot take a piece at a time — the last being a fact about how it stores its voices, not a failed ask, so it
+    leaves the code alone. Only a
     family which could not comply **now** leaves a failing code: its repository would not answer, or voices would
     not come down. Voices which did arrive are still named, including the ones which arrived beside a refusal.
     """
