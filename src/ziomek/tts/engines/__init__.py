@@ -116,6 +116,16 @@ class SpeechFamily(Protocol):
         """
         ...
 
+    def fetch_voices(self, cache_dir: str | None = None) -> list[str] | None:
+        """Bring the voices this family holds back onto this machine, naming those fetched.
+
+        Three answers, and they mean different things: **None** when this family has no way to fetch a voice
+        at all (its voices are one file it cannot ask for piece by piece), or could not ask where they are
+        kept; **[]** when it names every voice it can speak and so had nothing to fetch; the names fetched
+        otherwise. A family whose repository would not answer is refused, not promised.
+        """
+        ...
+
     def make(self, model: str | None, cache_dir: str | None = None) -> SpeechInstance:
         """One model of this family, made and not brought up yet, or left to the family.
 

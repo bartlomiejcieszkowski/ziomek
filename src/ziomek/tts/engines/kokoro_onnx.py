@@ -275,6 +275,14 @@ class KokoroOnnxFamily:
         speaks no voices at all, so there is nothing here which is spoken without being named."""
         return None
 
+    def fetch_voices(self, cache_dir: str | None = None) -> list[str] | None:
+        """**None**: this family's voices are rows of one bundle file, which is either on this machine or not.
+
+        There is no per-voice thing to fetch here, so being asked to fetch is refused rather than answered
+        with an empty list, which would read as "I looked and there was nothing to get".
+        """
+        return None
+
     def languages(self, model: str | None) -> list[str]:
         """The words this model speaks text in — the one language this model was trained for."""
         return ["english"]
