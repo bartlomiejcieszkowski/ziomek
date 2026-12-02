@@ -102,7 +102,7 @@ def test_a_family_whose_voices_are_not_fetched_one_by_voice_is_said_so_and_leave
 
     assert _asked_the_command(monkeypatch, "--fetch-voices") == 0
     stated = capsys.readouterr().out.splitlines()
-    assert any(line.startswith("kokoro_onnx:") and "not fetched one by voice" in line for line in stated)
+    assert any(line.startswith("kokoro_onnx:") and "come as one bundle file" in line for line in stated)
 
 
 def test_a_family_which_could_not_ask_its_repository_leaves_one(monkeypatch, capsys):
