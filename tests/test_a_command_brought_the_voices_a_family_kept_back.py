@@ -94,7 +94,7 @@ def test_a_family_which_had_nothing_to_fetch_says_so_rather_than_saying_nothing(
     assert "pocket_tts: nothing to fetch" in capsys.readouterr().out.splitlines()
 
 
-def test_a_family_whose_voices_are_not_fetched_one_by_voice_is_said_so_and_leaves_zero(monkeypatch, capsys):
+def test_a_family_whose_voices_come_as_one_bundle_is_said_so_and_leaves_zero(monkeypatch, capsys):
     """Voices which are rows of one bundle are a fact about the family, not a failed ask — so this says so and
     leaves 0. It was written leaving 1, and that was a real defect: on this machine the ONNX family answers this
     way every time, so the command fetched 53 voices and still left a failing code."""

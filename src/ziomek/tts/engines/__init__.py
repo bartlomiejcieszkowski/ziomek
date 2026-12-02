@@ -142,7 +142,7 @@ class SpeechFamily(Protocol):
         it raises `VoicesNotFetched`, carrying whatever did come.
 
         This split was earned the hard way: answering None for both cases made `ziomek --fetch-voices` fetch 53
-        voices and leave a failing code, because a family which never fetches singly made success impossible.
+        voices and leave a failing code, because a family whose voices arrive as one bundle could never succeed.
         """
         ...
 
