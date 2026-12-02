@@ -7,10 +7,14 @@ anyone is a way to ask: the fetch still only happens by accident, the first time
 whatever the download costs inside a speaking someone is waiting on.
 
 This file asks for the explicit request approved at m09760 ("explicit --fetch-voices flag is a good idea"). The
-shape settled here follows `voices_still_to_fetch`: a family answers **None** when it has no way to fetch (it
-does not fetch voices at all, or its voices are one file it cannot ask for piece by piece), **an empty list**
-when there is nothing left to fetch, and the names fetched otherwise — so "cannot", "nothing needed" and
-"fetched" stay three different answers rather than collapsing into one.
+shape settled here: a family answers **None** when it has no way to fetch voice by voice at all (its voices are
+rows of one bundle it cannot ask for piece by piece), **an empty list** when there is nothing left to fetch, and
+the names fetched otherwise. What it cannot do at the moment of asking — a repository which will not say what it
+holds, or downloads which would not come down — is **raised** as `VoicesNotFetched`, carrying whatever did come.
+That split is not tidiness: run for real on 2026-12-02, `ziomek --fetch-voices` fetched 53 voices and left the
+shell with **1**, because one answer had to serve both "these voices are not fetchable singly" (a fact about the
+family, true every time, so a sound ask could never leave 0 on this machine) and "I could not ask" (a real
+shortfall, which should leave 1).
 
 No test here touches the network: the repository calls are patched, and the fetched names are left as files in a
 temporary cache so that "fetched" means what the family will later read from disk.
@@ -18,7 +22,7 @@ temporary cache so that "fetched" means what the family will later read from dis
 
 import pytest
 
-from ziomek.tts.engines import SpeechFamily
+from ziomek.tts.engines import SpeechFamily, VoicesNotFetched
 from ziomek.tts.engines.kokoro import REPO_ID, KokoroFamily
 
 _REPO_VOICES = ["af_heart", "af_alice", "am_michael"]
@@ -84,8 +88,7 @@ def test_a_family_with_every_voice_here_asks_the_repository_for_nothing(
 
 
 def test_a_family_which_cannot_ask_the_repository_says_it_cannot(tmp_path, monkeypatch):
-    """No answer from the repository means no promise of what would be fetched."""
-    from ziomek.tts.engines import kokoro as family_module
+    """No answer from the repository is refused out loud, rather than answered as if nothing were needed."""
 
     def _refused_to_answer(repo_id: str) -> None:
         raise OSError("the repository would not answer")
@@ -93,7 +96,38 @@ def test_a_family_which_cannot_ask_the_repository_says_it_cannot(tmp_path, monke
     hub = pytest.importorskip("huggingface_hub")
     monkeypatch.setattr(hub, "list_repo_files", _refused_to_answer)
     family = _family_with_these_voices_already(monkeypatch, str(tmp_path), [])
-    assert family.fetch_voices() is None, "a family which could not ask the repository promised voices anyway"
+    with pytest.raises(VoicesNotFetched) as refused:
+        family.fetch_voices()
+    assert "repository" in str(refused.value).lower(), f"the refusal said only {refused.value!r}"
+    assert refused.value.fetched == [], "a family which never asked promised voices it had fetched"
+
+
+def test_a_fetch_which_lost_some_voices_names_those_which_came_and_which_did_not(tmp_path, monkeypatch):
+    """A download which would not come is neither hidden nor allowed to hide the ones which did."""
+
+    class _lost_downloads:
+        def __init__(self) -> None:
+            self.came: list[str] = []
+
+        def hf_hub_download(self, repo_id: str, filename: str, **asked) -> str:
+            name = filename.removeprefix("voices/").removesuffix(".pt")
+            if name == "am_michael":
+                raise OSError("the connection dropped")
+            self.came.append(name)
+            return filename
+
+    hub = pytest.importorskip("huggingface_hub")
+    monkeypatch.setattr(hub, "list_repo_files", lambda repo_id: [f"voices/{name}.pt" for name in _REPO_VOICES])
+    lost = _lost_downloads()
+    monkeypatch.setattr(hub, "hf_hub_download", lost.hf_hub_download)
+    family = _family_with_these_voices_already(monkeypatch, str(tmp_path), [])
+
+    with pytest.raises(VoicesNotFetched) as refused:
+        family.fetch_voices()
+    assert refused.value.fetched == ["af_alice", "af_heart"], (
+        f"the voices which did come down were not carried: {refused.value.fetched!r}"
+    )
+    assert "am_michael" in str(refused.value), f"the voice which would not come was not named: {refused.value!r}"
 
 
 def test_a_family_whose_voices_are_one_file_it_cannot_split_says_so():

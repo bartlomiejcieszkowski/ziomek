@@ -4,27 +4,32 @@ A printed voice list only states what a family holds back (b276), and a family n
 someone who wants the voices in hand (the same day). This file is the way a person asks — `ziomek --fetch-voices`
 — which is what was approved at m09760 ("explicit --fetch-voices flag is a good idea").
 
-Three things are held to here, because the family layer leaves three answers and a command may quietly collapse
-them into one: **what was fetched is named**, so a person knows which voices are now on this machine; **a family
-which had nothing to fetch says so plainly** rather than printing nothing, which would read as a failure; and **a
-family whose voices cannot be fetched one by voice, or whose repository would not answer, is said so and leaves
-the shell with a failing code** — the ask was sound and nothing could be done about it, which is the meaning this
-app settled on for 1 (b280).
+Four things are held to here, because the family layer leaves more than one answer and a command may quietly
+collapse them into one: **what was fetched is named**, so a person knows which voices are now on this machine;
+**a family which had nothing to fetch says so plainly** rather than printing nothing, which would read as a
+failure; **a family whose voices are not fetchable singly is said so and still leaves 0** — it is a fact about how
+that family keeps its voices, true on every run, so leaving 1 would mean this command could never succeed on a
+machine which has such a family (which is exactly the bug found by running it for real, having fetched 53 voices);
+and **a family which could not ask its repository, or lost some voices on the way down, leaves a failing code** —
+the ask was sound and could not be done, which is the meaning this app settled on for 1 (b280). Voices which did
+come down are named even when the same family goes on to refuse.
 
 Nothing here reaches the network: families are fakes which record what they were asked.
 """
 
 import ziomek.cli as cli_module
+from ziomek.tts.engines import VoicesNotFetched
 
 
 class _a_family_which_was_asked:
     """A family answering a fetch with a settled answer, recording the cache it was given."""
 
-    def __init__(self, engine: str, fetched, names=(), held_back=None) -> None:
+    def __init__(self, engine: str, fetched, names=(), held_back=None, refused=None) -> None:
         self.engine = engine
         self.fetched = fetched
         self.names = list(names)
         self.held_back = held_back
+        self.refused = refused
         self.asked_with: list[str | None] = []
 
     def voices(self) -> list[str]:
@@ -35,6 +40,8 @@ class _a_family_which_was_asked:
 
     def fetch_voices(self, cache_dir: None = None) -> list[str] | None:
         self.asked_with.append(cache_dir)
+        if self.refused is not None:
+            raise VoicesNotFetched(self.refused[0], self.refused[1])
         return self.fetched
 
 
@@ -87,14 +94,41 @@ def test_a_family_which_had_nothing_to_fetch_says_so_rather_than_saying_nothing(
     assert "pocket_tts: nothing to fetch" in capsys.readouterr().out.splitlines()
 
 
-def test_a_family_whose_voices_are_not_fetched_one_by_voice_is_said_so_and_leaves_one(monkeypatch, capsys):
-    """A family which cannot fetch per voice is named, and the shell is left with the code for a sound ask
-    which could not be done."""
+def test_a_family_whose_voices_are_not_fetched_one_by_voice_is_said_so_and_leaves_zero(monkeypatch, capsys):
+    """Voices which are rows of one bundle are a fact about the family, not a failed ask — so this says so and
+    leaves 0. It was written leaving 1, and that was a real defect: on this machine the ONNX family answers this
+    way every time, so the command fetched 53 voices and still left a failing code."""
     _the_families_asked(monkeypatch, _a_family_which_was_asked("kokoro_onnx", None))
 
-    assert _asked_the_command(monkeypatch, "--fetch-voices") == 1
+    assert _asked_the_command(monkeypatch, "--fetch-voices") == 0
     stated = capsys.readouterr().out.splitlines()
     assert any(line.startswith("kokoro_onnx:") and "not fetched one by voice" in line for line in stated)
+
+
+def test_a_family_which_could_not_ask_its_repository_leaves_one(monkeypatch, capsys):
+    """The ask was sound and nothing could be done about it, which is what 1 means here."""
+    _the_families_asked(
+        monkeypatch, _a_family_which_was_asked("kokoro", [], refused=("the repository would not answer", []))
+    )
+
+    assert _asked_the_command(monkeypatch, "--fetch-voices") == 1
+    assert "the repository would not answer" in capsys.readouterr().out
+
+
+def test_voices_which_did_come_down_are_named_even_when_the_same_family_refuses(monkeypatch, capsys):
+    """A fetch which lost two voices of three still reports the one it brought, rather than losing it in the
+    error."""
+    _the_families_asked(
+        monkeypatch,
+        _a_family_which_was_asked("kokoro", [], refused=("am_michael would not come down", ["af_alice"])),
+    )
+
+    assert _asked_the_command(monkeypatch, "--fetch-voices") == 1
+    stated = [line.strip() for line in capsys.readouterr().out.splitlines()]
+    assert "af_alice@kokoro" in stated
+    # Every line this command states is led by the family it is about, refusal included, so a person reading a
+    # mixed run can tell which family said what.
+    assert "kokoro: am_michael would not come down" in stated
 
 
 def test_the_cache_the_fetch_was_asked_about_is_carried_to_the_family(monkeypatch, tmp_path):

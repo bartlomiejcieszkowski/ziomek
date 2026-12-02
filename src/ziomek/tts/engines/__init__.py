@@ -49,6 +49,21 @@ class FamilyNotInstalled(Exception):
     """The package a family is built on is not in this environment, so no model of it can be had."""
 
 
+class VoicesNotFetched(Exception):
+    """A family was asked to fetch voices and could not do it now.
+
+    Carries `fetched`, the voices which did come down before the ask failed, because a fetch which lost two of
+    three voices still changed this machine, and saying which arrived is the difference between re-running the
+    command and hunting for what happened. This is kept apart from a family answering `fetch_voices` with
+    **None**, which is no failure at all: it means the family has no such thing as a per-voice fetch.
+    """
+
+    def __init__(self, reason: str, fetched: "list[str] | None" = None) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.fetched = list(fetched or [])
+
+
 class SpeechInstance(Protocol):
     """One loaded model of a family, as a run holds it."""
 
@@ -119,10 +134,15 @@ class SpeechFamily(Protocol):
     def fetch_voices(self, cache_dir: str | None = None) -> list[str] | None:
         """Bring the voices this family holds back onto this machine, naming those fetched.
 
-        Three answers, and they mean different things: **None** when this family has no way to fetch a voice
-        at all (its voices are one file it cannot ask for piece by piece), or could not ask where they are
-        kept; **[]** when it names every voice it can speak and so had nothing to fetch; the names fetched
-        otherwise. A family whose repository would not answer is refused, not promised.
+        Two answers and one exception, and they mean different things: **None** when this family has no such
+        thing as a per-voice fetch (its voices are rows of one bundle it cannot ask for piece by piece) — a fact
+        about the family, not a failure, so a command is expected to say so and go on; **[]** when it names every
+        voice it can speak and so had nothing to fetch; the names fetched otherwise. When a family was asked and
+        could not comply **now** — its repository would not say what it holds, or voices would not come down —
+        it raises `VoicesNotFetched`, carrying whatever did come.
+
+        This split was earned the hard way: answering None for both cases made `ziomek --fetch-voices` fetch 53
+        voices and leave a failing code, because a family which never fetches singly made success impossible.
         """
         ...
 

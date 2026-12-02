@@ -25,6 +25,7 @@ from ziomek.tts.engines import (
     READY,
     FamilyNotInstalled,
     Voice,
+    VoicesNotFetched,
 )
 
 logger = logging.getLogger(__name__)
@@ -290,17 +291,32 @@ class KokoroFamily:
     def fetch_voices(self, cache_dir: str | None = None) -> list[str] | None:
         """Bring the voices of this model which are held at the repository onto this machine.
 
-        A speaking brings down the voice it needs by itself, so fetching is for someone who would rather pay
-        for it once, before a run rather than inside one: `ziomek --fetch-voices`. A voice which would not
-        download is left out of the answer rather than raised, and **None** answers a family which could not
-        ask the repository what it holds — no promise is made about a download which may never have started.
+        A speaking brings down the voice it needs by itself, so fetching is for someone who would rather pay for
+        it once, before a run rather than inside one: `ziomek --fetch-voices`. What it could not do is raised as
+        `VoicesNotFetched` rather than answered: a repository which would not say what it holds, or voices which
+        would not come down, are shortfalls the caller has to see, and voices which did arrive travel with the
+        refusal. An empty list answers a family which already holds every voice it names.
         """
         where = cache_dir or self.cache_dir
         wanted = repo_voice_names(where)
         if wanted is None:
-            return None
+            raise VoicesNotFetched(f"the repository {REPO_ID} would not say what voices it holds")
         already_here = set(self.voices())
-        return sorted(name for name in wanted if name not in already_here and fetch_voice(name, where))
+        fetched: list[str] = []
+        failed: list[str] = []
+        for name in wanted:
+            if name in already_here:
+                continue
+            if fetch_voice(name, where):
+                fetched.append(name)
+            else:
+                failed.append(name)
+        if failed:
+            raise VoicesNotFetched(
+                f"{len(failed)} of its voices would not come down: {', '.join(sorted(failed))}",
+                fetched,
+            )
+        return sorted(fetched)
 
     def make(self, model: str | None, cache_dir: str | None = None) -> KokoroInstance:
         """One model of this family, made and not brought up yet.
