@@ -9,10 +9,6 @@ from fastapi.testclient import TestClient
 from ziomek.config import Settings
 from ziomek.server import create_app
 
-# Most of these start a whole app to reach a gate or an opener, and that costs seconds each (measured: 37 s
-# over 14 tests, nearly all of it setup and teardown). A simple run skips them: `-m "not long"`.
-pytestmark = pytest.mark.long
-
 
 @pytest.fixture
 def client():

@@ -8,10 +8,6 @@ from fastapi.testclient import TestClient
 
 from ziomek import debug_report, server
 
-# Every test here runs an app through its whole life, and shutting that app down costs seconds apiece
-# (measured here: 202 s across 48 tests, most of it teardown). A simple run skips them: `-m "not long"`.
-pytestmark = pytest.mark.long
-
 
 @pytest.fixture
 def client_with_dev():

@@ -6,10 +6,6 @@ from fastapi.testclient import TestClient
 from ziomek.server import create_app
 from ziomek.tts.engines import Voice
 
-# Each test builds a whole app, and the app brings a listener up while it starts, which costs seconds per
-# test (measured here: 60 s over 13 tests, almost all of it setup and teardown). A simple run skips them.
-pytestmark = pytest.mark.long
-
 
 @pytest.fixture
 def client():

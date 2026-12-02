@@ -10,70 +10,78 @@ from fastapi.testclient import TestClient
 from ziomek.config import Settings
 from ziomek.server import create_app
 
-# The client fixture builds a whole app for these, and the app brings a listener up while it starts, which is
-# seconds of model loading per test (measured here: 94 s over 27 tests, most of it in setup and teardown).
-# A simple run skips them: `-m "not long"`.
-pytestmark = pytest.mark.long
+# Most of these tests only ask an HTTP route what it answers, and an app built for a test no longer reaches
+# the listener's weights. The classes marked below ask what a *listener* answers, which costs seconds of model
+# loading apiece (the file as a whole measured 94 s before that distinction). A simple run skips those:
+# `-m "not long"`.
 
 
 @pytest.fixture
 def client():
-    """Create a test client with STT enabled."""
+    """Create a test client whose app never reaches the listener's weights (the guard in `conftest.py`)."""
     settings = Settings(no_gamepad=True)
     app = create_app(settings)
     return TestClient(app)
 
 
+@pytest.fixture
+def listening_client(a_listener, client):
+    """The same app with the guard stood aside, for the tests which are about what a listener answers."""
+    return client
+
+
+@pytest.mark.long
 class TestSTTStatus:
     """Tests for GET /api/stt/status."""
 
-    def test_status_returns_200(self, client):
+    def test_status_returns_200(self, listening_client):
         """STT status endpoint returns 200."""
-        resp = client.get("/api/stt/status")
+        resp = listening_client.get("/api/stt/status")
         assert resp.status_code == 200
         data = resp.json()
         assert "state" in data
         assert "engine" in data
         assert "model" in data
 
-    def test_status_initial_state_is_listening(self, client):
+    def test_status_initial_state_is_listening(self, listening_client):
         """STT engine starts in LISTENING state (begins recording immediately)."""
-        resp = client.get("/api/stt/status")
+        resp = listening_client.get("/api/stt/status")
         data = resp.json()
         assert data["state"] == "listening"
 
-    def test_status_has_engine_name(self, client):
+    def test_status_has_engine_name(self, listening_client):
         """Status includes engine name."""
-        resp = client.get("/api/stt/status")
+        resp = listening_client.get("/api/stt/status")
         data = resp.json()
         assert data["engine"] == "faster_whisper"
 
 
+@pytest.mark.long
 class TestSTTStartStop:
     """Tests for POST /api/stt/start and /api/stt/stop."""
 
-    def test_start_recording(self, client):
+    def test_start_recording(self, listening_client):
         """Starting recording returns 200."""
-        resp = client.post("/api/stt/start")
+        resp = listening_client.post("/api/stt/start")
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "started"
         assert data["state"] == "listening"
 
-    def test_stop_recording(self, client):
+    def test_stop_recording(self, listening_client):
         """Stopping recording returns 200."""
         # Start first
-        client.post("/api/stt/start")
-        resp = client.post("/api/stt/stop")
+        listening_client.post("/api/stt/start")
+        resp = listening_client.post("/api/stt/stop")
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "stopped"
         assert data["state"] == "idle"
 
-    def test_start_when_already_recording(self, client):
+    def test_start_when_already_recording(self, listening_client):
         """Starting while already recording returns 409."""
-        client.post("/api/stt/start")
-        resp = client.post("/api/stt/start")
+        listening_client.post("/api/stt/start")
+        resp = listening_client.post("/api/stt/start")
         assert resp.status_code == 409
 
 
@@ -97,6 +105,7 @@ class TestSTTModels:
         assert data["default"] == "tiny"
 
 
+@pytest.mark.long
 class TestSTTTranscribe:
     """Tests for POST /api/stt/transcribe."""
 
@@ -112,10 +121,10 @@ class TestSTTTranscribe:
             wav_file.writeframes(frames)
         return base64.b64encode(buf.getvalue()).decode("utf-8")
 
-    def test_transcribe_returns_result(self, client):
+    def test_transcribe_returns_result(self, listening_client):
         """Transcribe endpoint returns text result."""
         wav_b64 = self._make_wav_b64()
-        resp = client.post(
+        resp = listening_client.post(
             "/api/stt/transcribe",
             json={
                 "audio_b64": wav_b64,
