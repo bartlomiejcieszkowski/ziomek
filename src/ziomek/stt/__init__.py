@@ -651,6 +651,10 @@ def download_model(model_name: str = "tiny.en", download_root: str | None = None
 
     if download_root:
         Path(download_root).mkdir(parents=True, exist_ok=True)
-        return fw_download(model_name, model_dir=download_root)
+        # `output_dir` is the engine's own word for where the files go: installed faster-whisper answers
+        # `(size_or_id, output_dir=None, local_files_only=False, cache_dir=None, revision=None,
+        # use_auth_token=None)` and has no `model_dir`, which is what made naming a folder raise `TypeError`
+        # before anything was fetched.
+        return fw_download(model_name, output_dir=download_root)
     else:
         return fw_download(model_name)

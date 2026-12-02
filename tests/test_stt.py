@@ -209,6 +209,58 @@ class TestDownloadModel:
         except Exception:
             pytest.skip("faster_whisper download failed (memory/resource issue)")
 
+    def test_a_named_folder_reaches_the_engine_as_the_keyword_it_accepts(self, tmp_path, monkeypatch):
+        """Naming where a model should land has to use the keyword the engine actually takes.
+
+        Measured against installed faster-whisper: `download_model(size_or_id, output_dir=None,
+        local_files_only=False, cache_dir=None, revision=None, use_auth_token=None)`, so the call this function
+        used to make with `model_dir=download_root` raised `TypeError` before a byte was fetched -- and nothing
+        in this file saw it, because the only other test here names no folder at all.
+        """
+        from types import ModuleType
+
+        from ziomek.stt import download_model
+
+        asked: dict[str, object] = {}
+
+        def answered(size_or_id, output_dir=None, local_files_only=False, cache_dir=None):  # noqa: ANN001, FBT001
+            asked["size_or_id"] = size_or_id
+            asked["output_dir"] = output_dir
+            return "C:/models/tiny"
+
+        utils = ModuleType("faster_whisper.utils")
+        setattr(utils, "download_model", answered)  # noqa: B010
+        package = ModuleType("faster_whisper")
+        setattr(package, "utils", utils)  # noqa: B010
+        monkeypatch.setitem(sys.modules, "faster_whisper", package)
+        monkeypatch.setitem(sys.modules, "faster_whisper.utils", utils)
+
+        stated = download_model("tiny", download_root=str(tmp_path))
+
+        assert str(stated) == "C:/models/tiny", f"the answer was not handed back: {stated!r}"
+        assert asked == {"size_or_id": "tiny", "output_dir": str(tmp_path)}, (
+            f"the engine was asked with the wrong words: {asked!r}"
+        )
+
+    def test_the_engine_here_still_calls_its_folder_output_dir(self):
+        """A tripwire: this is the keyword `download_model` above is written against.
+
+        If an upstream release renames it, the test above stops being a fair stand-in, so this one says which
+        side moved -- installed faster-whisper answers `has model_dir kw: False`, measured 2026-12-02.
+        """
+        import inspect
+
+        try:
+            from faster_whisper.utils import download_model as engine_download
+        except ImportError:
+            pytest.skip("faster_whisper not installed")
+
+        parameters = inspect.signature(engine_download).parameters
+        assert "output_dir" in parameters, f"the engine no longer names its folder `output_dir`: {sorted(parameters)}"
+        assert "model_dir" not in parameters, (
+            f"the engine now takes `model_dir` too, so the refusal this guard was written for may be gone: {sorted(parameters)}"
+        )
+
 
 class TestStopReapsWorkerProcesses:
     """RealtimeSTT spawns non-daemon worker processes on Windows (runtime.py:31), so stop() must reap them."""
