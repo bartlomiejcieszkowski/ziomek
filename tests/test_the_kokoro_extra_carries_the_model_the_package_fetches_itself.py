@@ -43,3 +43,29 @@ def test_the_language_model_the_extra_carries_is_the_one_this_family_asks_spaCy_
 
     assert LANGUAGE_CODE == "a", "the family no longer speaks the language this pin is written for"
     assert metadata.version("en-core-web-sm"), "the model named by the extra is not installed here"
+
+
+def _named_package(requirement: str) -> str:
+    """The package name a written requirement asks for, without its version spellings."""
+    for mark in ("@", ">=", "<=", "~=", "==", ">", "<", "="):
+        requirement = requirement.split(mark)[0]
+    return requirement.strip()
+
+
+def test_an_extra_which_can_reach_a_kokoro_engine_names_the_module_misaki_imports():
+    """Two packages install the same module under different names, and an extra can lose it.
+
+    `misaki/espeak.py:1-4` does `import phonemizer`. The real `phonemizer` 3.6.0 reaches a venv only because
+    `kokoro-onnx` depends on it, while `misaki[en]` — what the torch family needs — asks instead for
+    `phonemizer-fork` 3.3.2, and neither declares the other. Measured here: syncing `--extra kokoro` alone
+    into a venv which had both printed `- phonemizer==3.6.0` and left `import phonemizer` raising
+    `ModuleNotFoundError`, so a run could not phonemize at all. Naming the module in every extra which can
+    bring up a kokoro engine is what stops an install from depending on what was installed before.
+    """
+    for extra in ("kokoro", "kokoro-onnx", "tts-all"):
+        requirements = _requirements_of(extra)
+        named = {_named_package(requirement) for requirement in requirements}
+        assert "phonemizer" in named, (
+            f"{extra} can bring up a kokoro engine, and that engine phonemizes through a module no extra "
+            f"here asks for: {sorted(named)}"
+        )
