@@ -22,7 +22,10 @@ class an_args:
     benchmark_type = "speed"
     benchmark_parser = None
     tts_models = ["pocket_tts/english_2m_refl_2026-10"]
-    stt_models = ["faster-whisper"]
+    # A name the listener itself answers to. What a model was *called* is checked before a measurement
+    # starts, and `faster-whisper` is the engine's word, not one of its models — which is the refusal this
+    # file's own tests would otherwise trip over instead of testing the verdict they ask about.
+    stt_models = ["tiny.en"]
     engines = ["faster-whisper"]
     voices = ["cosette"]
     categories = ["simple"]
@@ -87,6 +90,28 @@ def test_an_accuracy_run_which_heard_nothing_answers_the_code_for_measured_nothi
 
 def test_an_accuracy_run_which_heard_something_answers_the_code_for_a_measurement_made():
     with patch("ziomek.tts.accuracy.main", return_value=[{"voice": "cosette", "cer": 0.0}]):
+        assert benchmark_run_cmd(an_accuracy_args()) == 0
+
+
+def test_an_accuracy_run_which_made_audio_nobody_heard_answers_the_code_for_measured_nothing():
+    """Audio no listener caught is one side of the comparison, and the comparison was what was asked for.
+
+    A run whose listener never came up keeps the audio it made, which is a kindness to whoever wants to look
+    at it — and it is not a figure. Measured at `9d0166de` with `--stt-models nonsense`: the command spoke for
+    real, printed `pocket_tts/english_2m_refl_2026-10 -> cosette/nonsense:` with nothing under it, and left 0.
+    """
+    unheard = [{"voice": "cosette", "tts_model": "pocket_tts/english", "spoke": True, "unheard": True}]
+    with patch("ziomek.tts.accuracy.main", return_value=unheard):
+        assert benchmark_run_cmd(an_accuracy_args()) == 1
+
+
+def test_an_accuracy_run_which_heard_one_of_several_speakings_answers_zero():
+    """A run which lost some audio is still a run which compared something."""
+    rows = [
+        {"voice": "cosette", "tts_model": "pocket_tts/english", "spoke": True, "unheard": True},
+        {"voice": "cosette", "tts_model": "pocket_tts/english", "spoke": True, "cer": 0.1},
+    ]
+    with patch("ziomek.tts.accuracy.main", return_value=rows):
         assert benchmark_run_cmd(an_accuracy_args()) == 0
 
 

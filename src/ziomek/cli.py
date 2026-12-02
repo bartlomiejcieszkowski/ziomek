@@ -213,6 +213,16 @@ def _a_measurement_was_made(answered) -> int:
     return 0 if answered else 1
 
 
+def _the_code_of_a_round_trip(answered) -> int:
+    """The code of an accuracy run, where audio nobody heard is not a figure.
+
+    Such audio is kept, because it is what someone would listen to when a listener fails; it is still only
+    one side of the comparison the command was asked for, so it cannot carry the verdict. The speed command
+    counts speakings, since cost is what it promises, and here the round trip is.
+    """
+    return _a_measurement_was_made([row for row in (answered or []) if not row.get("unheard")])
+
+
 def _the_code_of_a_model_word_that_names_nothing_here(models: list[str]) -> int | None:
     """None when every word names something this app answers; two when one of them does not, said aloud.
 
@@ -234,6 +244,27 @@ def _the_code_of_a_model_word_that_names_nothing_here(models: list[str]) -> int 
     return None
 
 
+def _the_code_of_a_listener_word_that_names_nothing_here(models: list[str]) -> int | None:
+    """None when every word names a listener this machine can raise; two when one of them does not, said aloud.
+
+    The speech side got this check in `e9110e60` and the listener side did not, so a mistyped word reached
+    the engine late: `ziomek benchmark run tts ... --stt-models nonsense` spoke for real (`Generated: 2000 ms
+    of audio in 187 ms so 10.70x faster than real-time`), wrote its CSV, heard nothing, and still answered 0.
+    The engine's own table is consulted rather than a list kept here, because a size word and a Hub model id
+    are both legitimate and only the engine knows which is which -- which also means a size added upstream
+    needs no change on our side.
+    """
+    from ziomek.stt import listener_model_known_here
+
+    for word in models or []:
+        try:
+            listener_model_known_here(word)
+        except ValueError as refused:
+            print(f"nothing was measured, because the ask was wrong: {refused}", file=sys.stderr)
+            return 2
+    return None
+
+
 def benchmark_run_cmd(args):
     """Run a benchmark (TTS accuracy, STT quality, or what speaking costs)."""
     if args.benchmark_type == "tts":
@@ -243,6 +274,9 @@ def benchmark_run_cmd(args):
 
         asked_for = named_tts_models(args.tts_models)
         refused = _the_code_of_a_model_word_that_names_nothing_here(asked_for)
+        if refused is not None:
+            return refused
+        refused = _the_code_of_a_listener_word_that_names_nothing_here(args.stt_models)
         if refused is not None:
             return refused
 
@@ -259,10 +293,14 @@ def benchmark_run_cmd(args):
             log_level=args.log_level,
             cache_dir=args.cache_dir,
         )
-        return _a_measurement_was_made(heard)
+        return _the_code_of_a_round_trip(heard)
     elif args.benchmark_type == "stt":
         # Run STT quality benchmark
         from ziomek.stt.benchmark import main as stt_benchmark_main
+
+        refused = _the_code_of_a_listener_word_that_names_nothing_here(args.stt_models)
+        if refused is not None:
+            return refused
 
         answered = stt_benchmark_main(
             engines=args.engines,

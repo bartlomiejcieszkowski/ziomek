@@ -606,6 +606,32 @@ class STTEngine:
         self.stop()
 
 
+def listener_model_known_here(name: str) -> str:
+    """The name of a listener model, checked against what the engine here answers to.
+
+    A word like `tiny.en` is looked up in faster-whisper's own table and a name holding a slash is a model
+    repository it downloads as it stands, so both are passed through unchanged. Anything else reaches the
+    engine only after speech has begun: `--stt-models nonsense` used to cost a whole measurement, print a
+    ValueError from inside the worker, and leave the shell succeeding. The table is read from the engine
+    rather than copied here, so a size added upstream needs no change on our side -- and when the engine is
+    not installed there is nothing to check against, so the word is passed through and its absence is
+    reported as itself.
+    """
+    try:
+        from faster_whisper.utils import _MODELS
+    except ImportError:
+        return name
+    if "/" in name:  # a repository on the Hub, which the engine downloads as it stands
+        return name
+    if name in _MODELS:
+        return name
+    answerable = ", ".join(sorted(_MODELS))
+    raise ValueError(
+        f"{name} names no model the listener here can use, which answers {answerable} "
+        "or a repository such as Systran/faster-whisper-large-v3"
+    )
+
+
 def download_model(model_name: str = "tiny.en", download_root: str | None = None) -> Path:
     """Download a faster-whisper model file. Returns path to downloaded model.
 
