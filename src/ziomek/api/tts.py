@@ -75,7 +75,18 @@ def what_can_be_spoken() -> dict:
         # their default model are still stated, since that is what a command prints before any weights
         # are read; which of them a voice written on its own would reach is left unstated, because no
         # model has been chosen to speak it.
-        return {"voices": voice_words(), "default": "", "instances": []}
+        #
+        # The app's own cache directory is asked about when there is an app behind this, since that is
+        # the one place a page and a command can disagree about where weights live. With no settings
+        # there is no configured directory, and what some default location happens to hold is not
+        # offered: it could name voices the app was never pointed at.
+        from ziomek.server import _settings
+
+        return {
+            "voices": voice_words(cache_dir=_settings.cache_dir if _settings else None),
+            "default": "",
+            "instances": [],
+        }
     return {
         "voices": _speech.voices(),
         "default": _speech.default,
