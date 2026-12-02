@@ -222,6 +222,9 @@ class TestBenchmarkMock:
             assert "faster_whisper/tiny" in captured.out
 
 
+# Measured here: 5.07 s and 9.97 s of call time in these three tests alone, on a real voice and a real
+# listener. The rest of the file reaches the same code through a fake, which a simple run keeps.
+@pytest.mark.long
 class TestBenchmarkReal:
     """Real tests — actual TTS generation + STT transcription.
 

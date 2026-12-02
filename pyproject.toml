@@ -68,6 +68,7 @@ log_cli = true
 log_level = "NOTSET"
 markers = [
     "integration: marks tests that start a real uvicorn server process (deselect with '-m \"not integration\"')",
+    "long: marks tests that cost seconds, because a whole app comes up or real speech is reached (deselect with '-m \"not long\"')",
 ]
 
 [project.optional-dependencies]

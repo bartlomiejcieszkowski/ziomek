@@ -10,6 +10,11 @@ from fastapi.testclient import TestClient
 from ziomek.config import Settings
 from ziomek.server import create_app
 
+# The client fixture builds a whole app for these, and the app brings a listener up while it starts, which is
+# seconds of model loading per test (measured here: 94 s over 27 tests, most of it in setup and teardown).
+# A simple run skips them: `-m "not long"`.
+pytestmark = pytest.mark.long
+
 
 @pytest.fixture
 def client():

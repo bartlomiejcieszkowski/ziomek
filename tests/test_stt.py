@@ -103,6 +103,7 @@ class TestSTTEngineStartStop:
         engine.stop()  # Should not raise
         assert engine.state == STTState.IDLE
 
+    @pytest.mark.long  # a real listener is started and stopped, which costs seconds here
     def test_start_stop_with_realtime(self):
         """Test start/stop cycle when RealtimeSTT is installed."""
         try:
@@ -268,6 +269,7 @@ class TestStopReapsWorkerProcesses:
         assert processes["transcript"].terminated, "stubborn transcript worker was not terminated"
         assert processes["reader"].terminated, "stubborn reader worker was not terminated"
 
+    @pytest.mark.long  # starts a real recorder, whose worker processes are what this looks for
     def test_no_leftover_child_processes_after_real_stop(self):
         """Real run: after a full start/transcribe/stop cycle no child processes remain."""
         try:
