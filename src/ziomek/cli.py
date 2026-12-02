@@ -104,7 +104,7 @@ def fetch_voices_cmd(args):
             could_not += 1
             continue
         if fetched is None:
-            print(f"{family.engine}: voices are not fetched one by voice here")
+            print(f"{family.engine}: its voices come as one bundle file, so there is nothing to fetch here")
         else:
             _state_the_voices_brought_down(family.engine, fetched)
     return 1 if could_not else 0
