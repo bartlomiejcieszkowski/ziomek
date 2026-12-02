@@ -150,6 +150,7 @@ class Roster:
         voices: list[str] | None = None,
         skins: list[str] | None = None,
         speech=None,
+        cache_dir: str | None = None,
     ) -> None:
         self.pool: list[tuple[str, str, str]] = list(pool or [])
         # The voice a name starts with while nothing else states one and no one else wears it, which
@@ -170,11 +171,14 @@ class Roster:
         # Name lists from the package resources, read as one pool of names.
         self.name_lists: dict[str, list[str]] = {k: list(v) for k, v in (name_lists or {}).items()}
         # The models this call speaks with, asked which voices exist at all. A call built alone has
-        # no run to ask, and falls back to what the engines here answer for their default model.
+        # no run to ask, and falls back to what the engines here answer for their default model — asked
+        # at the directory the call was built with, since a family whose names live as files answers
+        # nothing to a caller that does not say where they are.
         self.speech = speech
+        self.cache_dir = cache_dir
         # The sets a name that is not in the pool is drawn from, at random among what no one wears.
         drawn_voices = voices if voices is not None else (speech.voices() if speech is not None else None)
-        self.voices: list[str] = list(drawn_voices) if drawn_voices else voice_words()
+        self.voices: list[str] = list(drawn_voices) if drawn_voices else voice_words(cache_dir=self.cache_dir)
         self.skins: list[str] = list(skins or [])
         self.quiet_for = quiet_for
         self.rng = rng or random.Random()
@@ -454,6 +458,9 @@ def build_roster(settings, speech=None) -> Roster:
         changed=roster_ws.tell_page,
         default_skin=settings.roster_avatar,
         default_voice=settings.voice,
+        # Read tolerantly because a call can be built from a smaller settings than the app's own, and a
+        # roster with no directory to ask falls back to asking the engines as it always did.
+        cache_dir=getattr(settings, "cache_dir", None),
     )
     return _roster
 
