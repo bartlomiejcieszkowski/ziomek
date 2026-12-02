@@ -84,28 +84,40 @@ def list_voices_cmd(args):
 def fetch_voices_cmd(args):
     """Bring down the voices a family keeps at its repository, and say what came.
 
-    A speaking brings the voice it needs down by itself, so a fetch is only ever an errand run in advance. What
-    a family answers is stated as it was answered, because the three answers mean different things (see
-    `SpeechFamily.fetch_voices`): names fetched, nothing to fetch, or voices which cannot be fetched one by
-    voice — and a family which cannot be asked at all, which reads the same way from here. A command where some
-    family could not be served leaves a failing code: the ask was sound and nothing was done about it.
+    A speaking brings the voice it needs down by itself, so a fetch is only ever an errand run in advance. What a
+    family answers is stated as it was answered, because its answers mean different things (see
+    `SpeechFamily.fetch_voices`): names fetched, nothing to fetch, or voices this family never fetches singly —
+    the last being a fact about how it keeps its voices, not a failed ask, so it leaves the code alone. Only a
+    family which could not comply **now** leaves a failing code: its repository would not answer, or voices would
+    not come down. Voices which did arrive are still named, including the ones which arrived beside a refusal.
     """
-    from ziomek.tts.engines import installed_families
+    from ziomek.tts.engines import VoicesNotFetched, installed_families
 
     where = getattr(args, "cache_dir", None)
     could_not = 0
     for family in installed_families(cache_dir=where):
-        fetched = family.fetch_voices(cache_dir=where)
+        try:
+            fetched = family.fetch_voices(cache_dir=where)
+        except VoicesNotFetched as refused:
+            _state_the_voices_brought_down(family.engine, refused.fetched)
+            print(f"{family.engine}: {refused.reason}")
+            could_not += 1
+            continue
         if fetched is None:
             print(f"{family.engine}: voices are not fetched one by voice here")
-            could_not += 1
-        elif fetched:
-            print(f"{family.engine}: fetched {len(fetched)} voices")
-            for name in fetched:
-                print(f"  {name}@{family.engine}")
         else:
-            print(f"{family.engine}: nothing to fetch")
+            _state_the_voices_brought_down(family.engine, fetched)
     return 1 if could_not else 0
+
+
+def _state_the_voices_brought_down(engine: str, fetched: list[str]) -> None:
+    """Say which voices are now on this machine, or that there were none to bring."""
+    if not fetched:
+        print(f"{engine}: nothing to fetch")
+        return
+    print(f"{engine}: fetched {len(fetched)} voices")
+    for name in fetched:
+        print(f"  {name}@{engine}")
 
 
 def scaffold_cmd(args):
