@@ -24,6 +24,7 @@ from ziomek.benchmark.store import (
     why_a_run_measured_nothing,
 )
 from ziomek.tts.engines import family_named, installed_families
+from ziomek.tts.speech import bring_an_instance_up
 from ziomek.tts.voice import VoiceStateCache
 
 logger = logging.getLogger(__name__)
@@ -213,15 +214,23 @@ def measure_bring_up(instance) -> dict[str, Any]:
     """State what getting a family ready took, apart from any line it speaks.
 
     `load` is called whether or not the instance reads as ready, because the figure asked for is what
-    it costs to bring the weights in.
+    it costs to bring the weights in. A refusal goes through `bring_an_instance_up`, the same step a run
+    takes, so the state written into this entry is the state the instance is left answering with.
     """
     entry: dict[str, Any] = {"tts_model": instance.key, "state": instance.state}
     started = time.perf_counter()
     cpu_before = _cpu_seconds()
-    try:
-        instance.load(model=instance.model_name)
-    except Exception as exc:
-        entry.update({"wall_s": 0.0, "cpu_user_s": 0.0, "cpu_system_s": 0.0, "detail": str(exc)})
+    reason = bring_an_instance_up(instance)
+    if reason is not None:
+        entry.update(
+            {
+                "state": instance.state,
+                "wall_s": 0.0,
+                "cpu_user_s": 0.0,
+                "cpu_system_s": 0.0,
+                "detail": reason,
+            }
+        )
         return entry
     cpu_after = _cpu_seconds()
     entry.update(

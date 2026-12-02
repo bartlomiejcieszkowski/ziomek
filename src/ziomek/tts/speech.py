@@ -53,6 +53,24 @@ class UnloadedInstance:
         raise RuntimeError(f"{self.key} is not here: {self.state}")
 
 
+def bring_an_instance_up(instance: SpeechInstance, model_path: str | None = None) -> str | None:
+    """Read one model's weights, leaving it saying why when that fails. None when they came in.
+
+    A refusal is recorded on the model itself — state `failed`, and the reason in its detail — because the
+    state is what every reader asks, not only the caller who happened to load it. `src/ziomek/api/tts.py:50`
+    answers a page with this state, and a measurement reaching weights on its own used to leave a refused
+    model reading as `loading`, printed one line above the truth: `bring up kokoro_onnx: loading in 0.00 s`
+    beside `not measured kokoro_onnx: kokoro_onnx did not come ready`.
+    """
+    try:
+        instance.load(model=instance.model_name, model_path=model_path)
+    except Exception as exc:
+        instance.state = FAILED
+        instance.detail = str(exc)
+        return str(exc)
+    return None
+
+
 class Speech:
     """The models a run holds, as one answer about what can be spoken with them."""
 
@@ -123,13 +141,10 @@ class Speech:
             if instance.state != LOADING:
                 # A model already up has nothing to read, and one that failed says its reason once.
                 continue
-            try:
-                instance.load(model=instance.model_name, model_path=model_path)
-            except Exception as exc:
-                logger.warning("TTS model %s could not be loaded, so it speaks nothing: %s", instance.key, exc)
-                instance.state = FAILED
-                instance.detail = str(exc)
-                problems.append(f"{instance.key} could not be loaded, so it speaks nothing: {exc}")
+            reason = bring_an_instance_up(instance, model_path)
+            if reason is not None:
+                logger.warning("TTS model %s could not be loaded, so it speaks nothing: %s", instance.key, reason)
+                problems.append(f"{instance.key} could not be loaded, so it speaks nothing: {reason}")
         return problems
 
     def find(self, voice_key: str) -> tuple[SpeechInstance, str]:
