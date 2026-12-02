@@ -198,14 +198,19 @@ class RawStreamBackend(_RawStreamBackend):
         stream = open_stream(rate, self.which_device_hears())
         if stream is None:
             return
+        # Stopping is part of the sound, not a courtesy afterwards: the lock is what keeps one sound at a
+        # time on the stream, so it has to span the stop too. With the stop outside it, a second sound
+        # waiting on the lock was written while the first was still coming off — measured, held open on
+        # purpose, `[("write", "first"), ("write", "second"), ("stop", "second"), ("stop", "first")]`.
         try:
             with self._lock:
-                space = pump(stream, self._timeline, rate)
-                wait_for_device(stream, space, rate)
+                try:
+                    space = pump(stream, self._timeline, rate)
+                    wait_for_device(stream, space, rate)
+                finally:
+                    stream.stop()
         except Exception as exc:
             logger.error("the output stream could not write the samples: %s", exc)
-        finally:
-            stream.stop()
 
     def mix_play(self, data: bytes, sr: int) -> None:
         """Called for overlapping playback; this form does not mix, so it keeps the same path."""
