@@ -3,10 +3,6 @@ from fastapi.testclient import TestClient
 
 from ziomek.server import create_app
 
-# Each test gets its own app, and starting one costs seconds here (measured: 86 s over 22 tests, nearly all
-# of it setup and teardown rather than the request itself). A simple run skips them: `-m "not long"`.
-pytestmark = pytest.mark.long
-
 
 @pytest.fixture
 def client():

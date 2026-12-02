@@ -24,6 +24,28 @@ def _no_page_is_opened_by_a_test(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_listener_is_woken_by_a_test(monkeypatch, request):
+    """A test which does not ask for a listener gets an app that never reaches its weights.
+
+    An app built by a test pays about five seconds of setup apiece, and the setup is a listener coming up with
+    its model (measured `5.07s setup` against `0.01s call`), which prints the speech library converting weights
+    to another compute type. Routes, pages and views ask nothing of that. A test which is about listening names
+    `a_listener` in its signature and the guard stands aside.
+    """
+    if "a_listener" in request.fixturenames:
+        return
+    from ziomek import server
+
+    monkeypatch.setattr(server, "stt_installed", lambda: False)
+
+
+@pytest.fixture
+def a_listener():
+    """Ask for this in a test which is about the listener itself; the guard above stands aside for it."""
+    return True
+
+
+@pytest.fixture(autouse=True)
 def _cleanup_stt_engine():
     """Stop STT engine after each test to prevent hanging threads."""
     yield

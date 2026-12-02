@@ -10,10 +10,6 @@ from tests.roster_page_helpers import (
 )
 from ziomek import dev_mode, server
 
-# The page is served by a whole app, one per test, and that costs seconds here (measured: 35 s over 10 tests).
-# A simple run skips them: `-m "not long"`.
-pytestmark = pytest.mark.long
-
 
 @pytest.fixture(autouse=True)
 def no_reader_yet():
