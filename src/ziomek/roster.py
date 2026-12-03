@@ -281,7 +281,13 @@ class Roster:
     def _report_expression(self, record: Participant, expression: str, cycle_index: int) -> None:
         """A change of what a participant shows is not a change to the room or the record, so it is
         reported on its own, with the participant and what they show now. The view push still runs.
+
+        A machine can answer after its participant was dropped. A change naming someone the room no
+        longer holds is not reported and not pushed, since a page would be asked to draw a tile for a
+        participant who is gone.
         """
+        if record not in self.participants:
+            return
         self.report_change("expression", record.name, expression)
         if self.push_hook is not None:
             self.push_hook(record, expression, cycle_index)
