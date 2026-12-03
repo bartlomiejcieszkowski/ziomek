@@ -27,6 +27,8 @@ src/tmp_bench/
 # for a reader — the dated notes in that folder — is tracked.
 benchmarks/*
 !benchmarks/*.md
+# A suite log written to the working tree while watching the fast set; it belongs to a run, not to git.
+/.suite_fast.log
 tts_accuracy.csv
 ziomek_config.yaml
 ziomek_server_config.yaml
