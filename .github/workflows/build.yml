@@ -2,9 +2,9 @@ name: Build .vsix Extension Package
 
 on:
   push:
-    branches: [master, ziomek-server-split]
+    branches: [main]
   pull_request:
-    branches: [master]
+    branches: [main]
 
 jobs:
   build:
