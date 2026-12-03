@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here.
 
+## [0.11.2] - 2026-12-03
+
+### Fixed
+
+- **The benchmark commands work in an installed distribution.** `ziomek benchmark run speed`, `ziomek benchmark store`
+  and `ziomek benchmark diff` died there with `ModuleNotFoundError: No module named 'ziomek.benchmark'`, because the
+  published wheel and sdist left `src/ziomek/benchmark/` out entirely — it is the one module folder with no
+  `__init__.py`, and the build ships folders as packages (`only-packages = true`). A checkout never showed it: the
+  import resolves there as an implicit namespace package, so the whole suite passed while the wheel answered nothing
+  for nine call sites — six in `src/ziomek/cli.py`, one in `src/ziomek/stt/benchmark.py`, two in
+  `src/ziomek/tts/accuracy.py`. Serving, voices and speech were unaffected. The folder gains its `__init__.py`, and a
+  new test fails on any module folder under the package without one and on the namespace-package tell which hides the
+  omission (`src/ziomek/benchmark/__init__.py`, `tests/test_the_built_distribution_holds_every_module_folder.py`).
+
 ## [0.11.1] - 2026-12-03
 
 ### Fixed
