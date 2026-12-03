@@ -35,11 +35,6 @@ ziomek = "ziomek.cli:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-# A spacy model is published only as a release wheel on GitHub, with no name on the Python package index, so
-# it can only be asked for by its URL. Hatchling refuses direct references in metadata until told otherwise.
-[tool.hatch.metadata]
-allow-direct-references = true
-
 [tool.hatch.build]
 only-packages = true
 
@@ -84,8 +79,12 @@ stt = ["RealtimeSTT[faster-whisper]>=0.4", "silero-vad>=6.0"]
 # `misaki[en]`, which `kokoro` needs for American English, names `spacy` but not the spacy *model*: the first
 # line phonemized runs `spacy.cli.download("en_core_web_sm")` from a GitHub release URL (measured here:
 # `Downloading en-core-web-sm (12.2MiB)` … `Installed 1 package en-core-web-sm==3.8.0`), part way through a
-# run and outside the lock file. The wheel pinned below is byte for byte the one that downloader asks for,
-# so an install brings the model and nothing arrives mid-run.
+# run and outside the lock file. The model is not on the Python package index under any spelling (measured:
+# `en-core-web-sm`, `spacy-model-en-core-web-sm` and `en_core_web_sm` all answer 404), so it can only be asked
+# for by its URL -- and an index refuses published metadata carrying one: the upload was answered
+# `400 Can't have direct dependency: en-core-web-sm @ https://... ; extra == "kokoro"`. It is therefore named
+# in a dependency group below, which travels in the lock file but not in the wheel, so this machine and CI get
+# the model at install time while a published install falls back to the runtime download.
 # `phonemizer` is named here for a different reason again: `misaki/espeak.py:1-4` does `import phonemizer`,
 # but only `kokoro-onnx` asks for the real one — `misaki[en]` asks for `phonemizer-fork`, which installs the
 # same module under its own name without declaring the other. Syncing `--extra kokoro` alone into a venv which
@@ -94,7 +93,6 @@ stt = ["RealtimeSTT[faster-whisper]>=0.4", "silero-vad>=6.0"]
 kokoro = [
     "kokoro>=0.9.4,<0.10",
     "phonemizer>=3.6,<4",
-    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 ]
 # The ONNX path phonemizes with espeak-ng data carried by espeakng-loader inside the venv, and keeps
 # `kokoro` here too so `ziomek[kokoro-onnx]` can be asked of a run that names either engine.
@@ -102,7 +100,6 @@ kokoro-onnx = [
     "kokoro-onnx>=0.6.1,<0.7",
     "kokoro>=0.9.4,<0.10",
     "phonemizer>=3.6,<4",
-    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 ]
 # An extra cannot name other extras (PEP 621 asks for requirements here), so the lines above are
 # repeated and not hidden behind a name an installer would refuse to resolve.
@@ -110,10 +107,15 @@ tts-all = [
     "kokoro>=0.9.4,<0.10",
     "kokoro-onnx>=0.6.1,<0.7",
     "phonemizer>=3.6,<4",
-    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 ]
 
 [dependency-groups]
+# Not an extra: a package index refuses published metadata which names a dependency by URL, and this one can
+# only be named that way. A dependency group travels in `uv.lock` and in `uv sync --group ...` but never into
+# the wheel's `Requires-Dist`, so installs here stay deterministic without the upload being refused.
+kokoro-models = [
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+]
 dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=0.21",
