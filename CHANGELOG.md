@@ -2,6 +2,72 @@
 
 All notable changes to this project are documented here.
 
+## [0.11.0] - 2026-12-03
+
+### Added
+
+- **A third kind of benchmark run.** `ziomek benchmark run speed` brings each named speech family up once, speaks
+  the sample lines through every voice it is given, and prints wall time beside processor time with a realtime
+  figure for each kind of text rather than one summed number which the longest paragraph dominated; the run is kept
+  in the same store as the accuracy runs under a `kind` field, and a run of one kind is never listed as another or
+  diffed against one (`src/ziomek/benchmark/speed.py`, `src/ziomek/benchmark/store.py`).
+- **Two more speech families beside Pocket TTS.** One speaks from files held on disk and one through the torch
+  package, each declared as its own extra (`pyproject.toml`); a single run can hold models of two families at once,
+  a voice can state the engine and model it wants (`voice@engine/model`) and warns when it lands on another model,
+  and the models a run holds are the models its voices are spoken by (`src/ziomek/tts/engines/kokoro_onnx.py`,
+  `src/ziomek/tts/engines/kokoro.py`, `src/ziomek/tts/speech.py`).
+- **A printed voice list which tells the truth about itself.** `ziomek --list-tts-voices` names which family each
+  name belongs to, reads a family's names from its own voice bundle instead of loading the model, and says out loud
+  when a family holds voices this machine has not fetched; `ziomek --fetch-voices` brings such a catalogue down
+  (`src/ziomek/cli.py`, `src/ziomek/tts/engines/__init__.py`).
+- **A scheduler which spends only the time the machines in front of it have earned**, and voices and faces drawn at
+  random among what nobody else is wearing, with a participant's starting voice settable
+  (`src/ziomek/scheduler/elapsed.py`, `src/ziomek/roster.py`).
+- **A stored run states what it measured**: which speech models and which hearing models, and where each
+  measurement row's words came from (`src/ziomek/benchmark/store.py`).
+- **`ziomek benchmark save FILE --kind {accuracy,speed}`** keeps a results file written elsewhere, and the store
+  module's own entry point hands over to that command instead of keeping a second table which had begun to drift
+  from it (`src/ziomek/cli.py`).
+
+### Changed
+
+- The benchmark flags say which kind of model each names — `--tts-models` and `--stt-models` — and plain `--models`
+  is refused rather than guessed at, in the store's flags as well.
+- Figures are stated for each line measured, so a category holding one 322-word paragraph and five short sentences
+  cannot read as one measurement (`src/ziomek/tts/accuracy.py`).
+- **A plain test run is minutes, not eight.** Tests which start a whole app are marked `long`, and a test's app no
+  longer wakes a listener unless the test asks to hear one: `uv run pytest -m "not long"` is the fast check and
+  `uv run pytest -m long` the tail. `addopts` was deliberately not used, because CI runs with coverage.
+- Pocket TTS moved to 4.0.1.
+
+### Fixed
+
+- **Exit codes now mean what happened.** A measurement which produced nothing leaves 1, a store command which
+  refuses its ask leaves 1, a model word naming no family here is refused before any weight is touched, and a round
+  trip which heard nobody — or named a listener the engine cannot raise — fails instead of speaking for real,
+  writing its CSV and leaving the shell answering 0 (`src/ziomek/cli.py`).
+- **Audio made while no listener was running is kept**, written out and marked `unheard`, instead of being asked of
+  a listener which is not there and killing every voice with `'NoneType' object has no attribute 'transcribe_chunk'`;
+  a voice which refused to speak is named in the run it left, and a run which measured nothing says so and names why
+  (`src/ziomek/tts/accuracy.py`).
+- **A family which could not read its weights reads as failed**, including on the status page, rather than going on
+  saying it was still loading (`src/ziomek/tts/speech.py`); a word naming a family brings *that* family up instead
+  of whichever one happens to be installed first, so figures are no longer filed under a model nobody measured
+  (`src/ziomek/tts/speech.py`).
+- **The page opens only when the run asks for it**, and a test which would open a browser fails rather than opening a
+  tab (`src/ziomek/browser.py`, `src/ziomek/cli.py`).
+- **One sound at a time includes stopping the stream it wrote**, so a second sound cannot begin while the first is
+  still being stopped (`src/ziomek/tts/backends/raw_stream.py`).
+- **A named model folder reaches the engine with the keyword it takes**: `download_model(..., download_root=…)` passed
+  `model_dir=`, which faster-whisper does not accept, so naming a folder raised `TypeError` before a byte was
+  fetched (`src/ziomek/stt/__init__.py`).
+- **The kokoro extras carry what those packages fetch or need mid-run** — the spaCy model and the module misaki
+  imports — so `uv sync --extra kokoro` leaves a working engine on a clean machine instead of a
+  `ModuleNotFoundError` partway through first use (`pyproject.toml`).
+- A run is listed once and no run overwrites another (`src/ziomek/benchmark/store.py`); the voice page shown with no
+  run built asks where the app points (`src/ziomek/api/tts.py`); and a roster call built on its own asks the cache
+  directory it was given for the names it offers (`src/ziomek/roster.py`).
+
 ## [0.10.0] - 2026-11-19
 
 ### Added
