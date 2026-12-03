@@ -4229,12 +4229,10 @@ dependencies = [
 
 [package.optional-dependencies]
 kokoro = [
-    { name = "en-core-web-sm" },
     { name = "kokoro" },
     { name = "phonemizer" },
 ]
 kokoro-onnx = [
-    { name = "en-core-web-sm" },
     { name = "kokoro" },
     { name = "kokoro-onnx" },
     { name = "phonemizer" },
@@ -4244,7 +4242,6 @@ stt = [
     { name = "silero-vad" },
 ]
 tts-all = [
-    { name = "en-core-web-sm" },
     { name = "kokoro" },
     { name = "kokoro-onnx" },
     { name = "phonemizer" },
@@ -4262,12 +4259,12 @@ dev = [
     { name = "ruff" },
     { name = "silero-vad" },
 ]
+kokoro-models = [
+    { name = "en-core-web-sm" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "en-core-web-sm", marker = "extra == 'kokoro'", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
-    { name = "en-core-web-sm", marker = "extra == 'kokoro-onnx'", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
-    { name = "en-core-web-sm", marker = "extra == 'tts-all'", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
     { name = "fastapi", specifier = ">=0.100" },
     { name = "jsonschema", specifier = ">=4.26" },
     { name = "kokoro", marker = "extra == 'kokoro'", specifier = ">=0.9.4,<0.10" },
@@ -4308,3 +4305,4 @@ dev = [
     { name = "ruff", specifier = ">=0.1" },
     { name = "silero-vad", specifier = ">=6.0" },
 ]
+kokoro-models = [{ name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }]

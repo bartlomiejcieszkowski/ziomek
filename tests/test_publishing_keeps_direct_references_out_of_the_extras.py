@@ -1,10 +1,15 @@
-"""Whether the torch kokoro extra carries the language model the package otherwise fetches at runtime.
+"""That the extras which can reach a kokoro engine hold nothing an index would refuse to publish.
 
-`kokoro` needs `misaki[en]` for American English, and `misaki[en]` names `spacy` but not the spacy *model*.
-The first phonemizing line runs `spacy.cli.download("en_core_web_sm")` (measured: `Downloading
-en-core-web-sm (12.2MiB)` … `Installed 1 package en-core-web-sm==3.8.0`, from a GitHub release URL), so a
-machine installed with `uv sync --extra kokoro` behaves differently part way through its first run, and does
-so from outside the lock file.
+Two facts pull against each other here. `misaki[en]`, which `kokoro` needs for American English, names `spacy`
+but not the spacy *model*, and the first phonemizing line runs `spacy.cli.download("en_core_web_sm")` (measured:
+`Downloading en-core-web-sm (12.2MiB)` … `Installed 1 package en-core-web-sm==3.8.0`) part way through a run and
+outside the lock file -- so leaving it out makes an install behave differently mid-run. And the model cannot be
+named in an extra at all: it is on no index under any spelling (measured: `en-core-web-sm`,
+`spacy-model-en-core-web-sm` and `en_core_web_sm` all answer 404), so the only way to ask for it is its URL, and
+uploading a package whose metadata names one was answered `400 Can't have direct dependency`.
+
+So the model belongs in a dependency group, which travels in the lock file and not in the wheel. These tests
+keep it there and keep the extras publishable.
 """
 
 import importlib.metadata as metadata
@@ -25,12 +30,39 @@ def _requirements_of(extra: str) -> list[str]:
     return list(declares["project"]["optional-dependencies"][extra])
 
 
-def test_the_kokoro_extra_carries_the_model_the_package_would_fetch_at_runtime():
-    """A hidden dependency fetched mid-run is the kind of surprise an install should not contain."""
-    requirements = _requirements_of("kokoro")
-    assert any("en-core-web-sm" in requirement for requirement in requirements), (
-        f"the kokoro extra leaves the English language model to be downloaded by spaCy at first use: {requirements}"
-    )
+def test_no_extra_names_a_dependency_by_url():
+    """A package index refuses published metadata which carries a direct reference.
+
+    An upload was answered:
+
+        400 Can't have direct dependency: en-core-web-sm @
+        https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl ;
+        extra == "kokoro"
+
+    so the spelling of every requirement in every extra is checked here, and a URL in any of them fails this
+    test before it can fail an upload.
+    """
+    with PYPROJECT.open("rb") as handle:
+        declares = tomllib.load(handle)
+    for extra, requirements in declares["project"]["optional-dependencies"].items():
+        for requirement in requirements:
+            assert "@" not in requirement, (
+                f"{extra} names a dependency by URL, which an index refuses to publish: {requirement}"
+            )
+
+
+def test_the_model_a_package_fetches_at_runtime_is_named_where_it_can_be():
+    """The model is a dependency here, just not one which travels in the wheel's metadata.
+
+    A dependency group is resolved into `uv.lock` and installed by `uv sync --group ...`, without becoming a
+    `Requires-Dist` line -- which is the only place the model can be named by URL and still be publishable.
+    """
+    with PYPROJECT.open("rb") as handle:
+        declares = tomllib.load(handle)
+    groups = declares["dependency-groups"]
+    assert "kokoro-models" in groups, f"the group which carries the spaCy model is missing: {sorted(groups)}"
+    named = [requirement for requirement in groups["kokoro-models"] if requirement.startswith("en-core-web-sm")]
+    assert named, "the group exists but no longer names the model"
 
 
 def test_the_language_model_the_extra_carries_is_the_one_this_family_asks_spaCy_for():

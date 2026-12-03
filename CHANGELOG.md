@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here.
 
+## [0.11.1] - 2026-12-03
+
+### Fixed
+
+- **The kokoro extras can be published.** An upload of 0.11.0 was refused with `400 Can't have direct dependency:
+  en-core-web-sm @ https://... ; extra == "kokoro"`. That direct reference had been added so the English spaCy
+  model a kokoro run needs arrived at install time rather than being downloaded by `misaki` part way through the
+  first line it phonemized; it is the only way to name that model at all, since it is on no package index under any
+  spelling. It now lives in a dependency group (`[dependency-groups] kokoro-models`), which resolves into
+  `uv.lock` and installs with `uv sync --group kokoro-models` without becoming a line of the wheel's metadata, so
+  installs here stay deterministic and a published install falls back to the runtime download
+  (`pyproject.toml`, `uv.lock`, `tests/test_publishing_keeps_direct_references_out_of_the_extras.py`).
+- **A test no longer guards a dependency an index refuses.** The test which had asked whether the kokoro extra
+  carries the model now asks whether any extra names a dependency by URL, so this upload failure fails a test
+  instead of a release.
+
 ## [0.11.0] - 2026-12-03
 
 ### Added
