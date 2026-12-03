@@ -233,3 +233,32 @@ def test_the_report_for_a_change_of_what_a_participant_shows_states_what_the_par
     participant.state_machine.setExpression("dying")
     entry = next(entry for entry in reports if entry.get("kind") == "expression")
     assert entry["expression"] == "dying"
+
+
+def test_a_page_is_not_told_what_a_participant_showed_after_they_left():
+    """A participant who has left has no tile to update, so a change naming them is not reported.
+
+    A machine can still answer for its participant after that participant is dropped, and a report then
+    asks a page to draw someone the room no longer holds.
+    """
+    reports = []
+    quiet_roster = roster.Roster(changed=reports.append)
+    participant = quiet_roster.join("John")
+    participant.leave()
+    reports.clear()  # the leave and the line it writes are not what this test reads
+    participant.state_machine.setExpression("dying")
+    named = [entry for entry in reports if entry.get("name") == "John"]
+    assert named == [], f"a change was reported for {participant.name}, who has left: {named}"
+
+
+def test_a_page_is_told_what_a_remaining_participant_shows_after_someone_else_left():
+    """Nothing has left but the participant who left: a change for a participant still in the room is reported."""
+    reports = []
+    quiet_roster = roster.Roster(changed=reports.append)
+    staying = quiet_roster.join("Mary")
+    going = quiet_roster.join("John")
+    going.leave()
+    reports.clear()  # the joins and the leave are not what this test reads
+    staying.state_machine.setExpression("dying")
+    reported = [entry for entry in reports if entry.get("kind") == "expression"]
+    assert reported, "a change of what a participant still in the room shows was not reported"
