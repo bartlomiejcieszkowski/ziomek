@@ -1,8 +1,8 @@
 """What a family costs to speak, measured with no listener in the way."""
 
 import numpy as np
-from ziomek.benchmark.speed import measure_bring_up, measure_takes
 
+from ziomek.benchmark.speed import measure_bring_up, measure_takes
 from ziomek.tts.engines import Voice
 from ziomek.tts.voice import VoiceStateCache
 
