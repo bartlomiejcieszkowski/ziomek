@@ -65,16 +65,29 @@ def test_the_model_a_package_fetches_at_runtime_is_named_where_it_can_be():
     assert named, "the group exists but no longer names the model"
 
 
-def test_the_language_model_the_extra_carries_is_the_one_this_family_asks_spaCy_for():
+def test_the_language_model_the_group_carries_is_the_one_this_family_asks_spaCy_for():
     """The family speaks `LANGUAGE_CODE`, which is American English — so the small English model is right.
 
     `misaki/en.py` chooses `f"en_core_web_{'trf' if trf else 'sm'}"`, and this app never asks for the
     transformer variant, so pinning the small one is what matches the code rather than a guess.
+
+    The pin is read from the file, not from installed metadata: the checks install base and dev only, where
+    the model is not installed at all (measured on a runner as
+    `importlib.metadata.PackageNotFoundError: No package metadata was found for en-core-web-sm`), and what a
+    pin is for is a reproducible install, which is what the file states.
     """
     from ziomek.tts.engines.kokoro import LANGUAGE_CODE
 
     assert LANGUAGE_CODE == "a", "the family no longer speaks the language this pin is written for"
-    assert metadata.version("en-core-web-sm"), "the model named by the extra is not installed here"
+    with PYPROJECT.open("rb") as handle:
+        declares = tomllib.load(handle)
+    named = [
+        entry for entry in declares["dependency-groups"]["kokoro-models"] if _named_package(entry) == "en-core-web-sm"
+    ]
+    assert named, "the group exists but no longer names the model"
+    assert "en_core_web_sm-3.8.0" in named[0], (
+        f"the model is not pinned to the release this family asks for: {named[0]}"
+    )
 
 
 def _named_package(requirement: str) -> str:
