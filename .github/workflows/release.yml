@@ -14,7 +14,7 @@ jobs:
       changed: ${{ steps.check.outputs.changed }}
 
     steps:
-      - uses: actions/checkout@4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -40,7 +40,7 @@ jobs:
 
       - name: Setup Node.js
         if: steps.check.outputs.changed == 'true'
-        uses: actions/setup-node@4
+        uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: 'npm'
@@ -75,7 +75,7 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.check.outputs.changed == 'true'
-        uses: softprops/action-gh-release@2
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.get-version.outputs.version }}
           name: Version ${{ steps.get-version.outputs.version }}

@@ -77,7 +77,7 @@ jobs:
 
       - name: Cut the release as a draft
         if: steps.gate.outputs.new == 'true'
-        uses: softprops/action-gh-release@2
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.gate.outputs.version }}
           name: Version ${{ steps.gate.outputs.version }}
