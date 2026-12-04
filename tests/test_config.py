@@ -235,7 +235,12 @@ def test_scaffold_config_creates_file():
         path = os.path.join(tmpdir, "ziomek_server_config.yaml")
         result = Settings.scaffold_config(path)
         assert os.path.isfile(path)
-        assert str(result) == os.path.abspath(path)
+        # Compared as the same file rather than as the same spelling: a runner hands its temporary directory
+        # over in the 8.3 form (`C:\Users\RUNNER~1\AppData\Local\Temp\tmpblqhaglq`) while the scaffold answers
+        # the long name (`C:\Users\runneradmin\…`), and the two spell one location. Measured on the checks as
+        # `AssertionError: assert 'C:\Users\RUNNER~1\…' == 'C:\Users\runneradmin\…'`.
+        assert os.path.samefile(str(result), path)
+        assert os.path.basename(str(result)) == "ziomek_server_config.yaml"
         with open(path) as f:
             content = f.read()
         assert "audio_backend" in content
