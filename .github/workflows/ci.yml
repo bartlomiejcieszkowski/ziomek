@@ -77,6 +77,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.gate.outputs.version }}
-          name: Version ${{ steps.gate.outputs.version }}
+          name: v${{ steps.gate.outputs.version }}
           body_path: release-notes.md
           draft: true
