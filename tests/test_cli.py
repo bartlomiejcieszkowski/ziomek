@@ -98,6 +98,54 @@ class TestSttMissingExtraWarning:
         assert called.call_count == 1
 
 
+def what_is_said_about_stt(capsys, argv, stt_available=False, work_of_the_command=None):
+    """What a command writes on stderr about a missing `stt` extra, with its own work stood in for.
+
+    The work is stood in for because the question here is only which command is told what: a command which lists
+    model names, or one which measures speakings, must not start a server, fetch weights, or speak. The stand-in
+    goes on the function that command would have reached, so the choice of command is still made by dispatch.
+    """
+    reached = work_of_the_command or "run_server"
+    with (
+        patch("sys.argv", ["ziomek"] + argv),
+        patch("ziomek.cli.stt_installed", return_value=stt_available),
+        patch(f"ziomek.cli.{reached}", return_value=0) as called,
+    ):
+        main()
+    assert called.call_count == 1, f"{argv} did not reach {reached}"
+    return capsys.readouterr().err
+
+
+class TestSttMissingExtraWarningGatesOnTheCommand:
+    """A missing `stt` extra is worth reporting to the commands which would have used it, and to no other."""
+
+    def test_a_command_which_only_lists_model_names_says_nothing_about_stt(self, capsys):
+        err = what_is_said_about_stt(capsys, ["--list-tts-models"], work_of_the_command="list_tts_models_cmd")
+
+        assert err == ""
+
+    def test_a_speed_benchmark_says_nothing_about_stt(self, capsys):
+        """A speed run speaks and times; it never asks a listener to come up."""
+        err = what_is_said_about_stt(
+            capsys,
+            ["benchmark", "run", "speed", "--tts-models", "pocket_tts/english", "--voices", "vera"],
+            work_of_the_command="benchmark_run_cmd",
+        )
+
+        assert err == ""
+
+    def test_an_accuracy_benchmark_reports_the_missing_extra(self, capsys):
+        """Accuracy measures what was heard, so a listener which cannot come up is the command's problem."""
+        err = what_is_said_about_stt(capsys, ["benchmark", "run", "tts"], work_of_the_command="benchmark_run_cmd")
+
+        assert "ziomek[stt]" in err
+
+    def test_an_stt_benchmark_reports_the_missing_extra(self, capsys):
+        err = what_is_said_about_stt(capsys, ["benchmark", "run", "stt"], work_of_the_command="benchmark_run_cmd")
+
+        assert "ziomek[stt]" in err
+
+
 class TestSttFlagPlumbing:
     """--no-stt reaches run_server as no_stt."""
 

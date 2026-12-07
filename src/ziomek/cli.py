@@ -738,9 +738,8 @@ def main():
 
     args = parser.parse_args()
 
-    # Option 3: warn and continue — the server runs with STT disabled.
-    # Only worth reporting when STT would actually be used.
-    if not args.no_stt and not stt_installed():
+    # Option 3: warn and continue — the command which asked for hearing runs without it.
+    if not args.no_stt and not stt_installed() and _the_hearing_is_asked_for(args):
         print(
             'Warning: STT support requires the "stt" extra, which is not installed. '
             'Install it with: uv pip install "ziomek[stt]" — STT will be disabled for this run.',
@@ -761,6 +760,23 @@ def main():
             parser.error(str(exc))
 
     return _the_code_of_the_command_asked_for(args)
+
+
+def _the_hearing_is_asked_for(args) -> bool:
+    """Whether the command which was chosen builds a listener, which is the only reason to miss the extra.
+
+    A missing optional package is worth saying out loud to the commands which would have used it. It is not worth
+    saying to `--list-tts-models`, whose answer is a list of names, nor to a speed run, which only speaks and
+    times what speaking costed (`ziomek/benchmark/speed.py` builds no listener). A bare `ziomek benchmark` with
+    no kind named reaches no work at all, and gets no warning either.
+    """
+    if args.list_tts_models or args.list_tts_voices or args.fetch_voices or args.scaffold_config:
+        return False
+    if args.benchmark_command == "benchmark":
+        # `tts` measures what was heard and `stt` measures a listener; `speed` answers what speaking took, and
+        # `list`, `diff` and `save` read what was kept, so none of them asks for a listener.
+        return getattr(args, "benchmark_type", None) in ("tts", "stt")
+    return True
 
 
 def _the_code_of_the_command_asked_for(args) -> int:
