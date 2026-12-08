@@ -40,6 +40,32 @@ class TestMissingSttExtra:
         assert "ziomek[stt]" in messages
         assert "uv pip install" in messages
 
+    def test_the_failure_of_a_start_which_cannot_build_a_listener_can_be_read_back(self, monkeypatch):
+        """A start which warns and continues still has to say why, so a caller is not left guessing.
+
+        A caller which only sees an object cannot tell a listener that came up from one that was never built,
+        which is how a benchmark came to speak at six listener models and hear none of them.
+        """
+        monkeypatch.setitem(sys.modules, "RealtimeSTT", None)
+
+        engine = STTEngine()
+        reason = engine.start_from_file()  # warns and continues, per Option 3
+
+        assert "ziomek[stt]" in reason
+        assert reason == engine.start_failure
+
+    def test_reconfigure_names_the_missing_extra_and_writes_no_traceback(self, caplog, monkeypatch):
+        """A missing optional package is a sentence, not a stack trace worth six copies of."""
+        caplog.set_level(logging.WARNING, logger="ziomek.stt")
+        monkeypatch.setitem(sys.modules, "RealtimeSTT", None)
+
+        engine = STTEngine()
+        ok, message = engine.reconfigure("faster_whisper", "tiny")
+
+        assert ok is False
+        assert "ziomek[stt]" in message
+        assert [record.message for record in caplog.records if record.exc_info] == []
+
     def test_download_model_hint_names_ziomek_extra(self, monkeypatch):
         from ziomek.stt import download_model
 

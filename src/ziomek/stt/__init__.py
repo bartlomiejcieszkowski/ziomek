@@ -63,6 +63,20 @@ def stt_installed() -> bool:
     return find_spec("RealtimeSTT") is not None
 
 
+# The one wording of this refusal, so a caller reading it back says the same thing as the log line did.
+_STT_EXTRA_MISSING = (
+    'STT support requires the "stt" extra, which is not installed. Install it with: uv pip install "ziomek[stt]"'
+)
+
+
+class SttExtraMissingError(RuntimeError):
+    """The optional `stt` extra is absent, so no listener can be built at all.
+
+    Raised rather than allowed to surface as `NameError: name 'RealtimeSTT' is not defined`, which is what a
+    machine without the extra got: a stack trace, once for each listener model a run asked for.
+    """
+
+
 # RealtimeSTT's transcription engines expect audio at this rate, normalized
 # to float (see ``RealtimeSTT/core/manual_audio_input.py`` INT16_MAX_ABS_VALUE).
 _TARGET_SAMPLE_RATE = 16000
@@ -195,6 +209,10 @@ class STTEngine:
         self._recording_start_time: float = 0.0
         self._recording_active = False
         self._use_microphone = True
+        # Why no listener was built, empty while one is or has been. A caller which only sees the object cannot
+        # tell a listener which came up from one whose optional package is missing, and asked to switch models
+        # it answers with a refusal a run then prints once per model.
+        self._start_failure = ""
         self._transcription_done = threading.Event()
         # Set by the server at startup so callbacks can be scheduled from worker threads.
         self._event_loop: asyncio.AbstractEventLoop | None = None
@@ -232,6 +250,11 @@ class STTEngine:
     @property
     def state(self) -> STTState:
         return self._stats.state
+
+    @property
+    def start_failure(self) -> str:
+        """Why no listener was built, or an empty string when one came up or none was asked for."""
+        return self._start_failure
 
     def _on_recording_start(self) -> None:
         """Callback: audio recording started."""
@@ -294,15 +317,19 @@ class STTEngine:
         #     duration = len(audio_data) / (16000 * 2)  # 16kHz, 16-bit
         #     logger.debug("STT audio chunk: %d bytes (%.2fs)", len(audio_data), duration)
 
-    def start(self) -> None:
+    def start(self) -> str:
         """Start the STT engine (blocking call — runs in background thread).
 
         Uses microphone input. For file-based/transcription-only use cases,
         use :meth:`start_from_file` instead.
-        """
-        self._start(use_microphone=True)
 
-    def start_from_file(self) -> None:
+        Answers with the reason no listener was built, or an empty string when one came up. The start itself
+        never raises: a machine missing an optional package keeps running without hearing, which is what the
+        operator asked for.
+        """
+        return self._start(use_microphone=True)
+
+    def start_from_file(self) -> str:
         """Start the STT engine for file-based transcription (no microphone).
 
         Initializes the recorder with ``use_microphone=False`` so it can
@@ -312,20 +339,25 @@ class STTEngine:
         after feeding audio.
 
         .. versionadded:: 0.3.1
-        """
-        self._start(use_microphone=False)
 
-    def _start(self, use_microphone: bool) -> None:
-        """Common initialization path for :meth:`start` and :meth:`start_from_file`."""
+        Answers with the reason no listener was built, or an empty string when one came up, so a caller which
+        only sees this object is not left asking a listener that never existed to switch models.
+        """
+        return self._start(use_microphone=False)
+
+    def _start(self, use_microphone: bool) -> str:
+        """Common initialization path for :meth:`start` and :meth:`start_from_file`.
+
+        Returns the reason no listener was built, or an empty string when one came up.
+        """
         self._use_microphone = use_microphone
+        self._start_failure = ""
         try:
             import RealtimeSTT  # noqa: F401
         except ImportError:
-            logger.error(
-                'STT support requires the "stt" extra, which is not installed. '
-                'Install it with: uv pip install "ziomek[stt]"',
-            )
-            return
+            self._start_failure = _STT_EXTRA_MISSING
+            logger.error(_STT_EXTRA_MISSING)
+            return self._start_failure
 
         shutdown_patch.apply_patch()
 
@@ -338,11 +370,12 @@ class STTEngine:
 
         try:
             self._recorder = self._new_recorder()
-        except Exception:
+        except Exception as exc:
+            self._start_failure = str(exc) or exc.__class__.__name__
             logger.exception("Failed to initialize RealtimeSTT recorder")
             with self._lock:
                 self._stats.state = STTState.IDLE
-            return
+            return self._start_failure
 
         logger.info(
             "STT engine initialized: engine=%s model=%s",
@@ -353,6 +386,8 @@ class STTEngine:
         if use_microphone:
             self._thread = threading.Thread(target=self._listen_loop, daemon=True)
             self._thread.start()
+
+        return ""
 
     def start_recording(self) -> None:
         """Start audio recording for transcription (non-blocking)."""
@@ -383,6 +418,12 @@ class STTEngine:
             raise RuntimeError("Failed to stop recording")
 
     def _new_recorder(self):
+        # Imported here rather than read from the module global: without the extra that global is unbound, and
+        # reaching for it is the `NameError` which this refuses in words instead.
+        try:
+            import RealtimeSTT
+        except ImportError as exc:
+            raise SttExtraMissingError(_STT_EXTRA_MISSING) from exc
         return RealtimeSTT.AudioToTextRecorder(
             transcription_engine=self._engine_name,
             model=self._model_name,
@@ -460,14 +501,23 @@ class STTEngine:
                     model_name,
                 )
                 return True, f"Reconfigured to {engine_name}/{model_name}"
+            except SttExtraMissingError as exc:
+                # A missing optional package is one sentence about this machine, not a stack trace worth a
+                # copy for every listener model the run went on to ask for.
+                logger.error("%s", exc)
+                self._roll_back_config(prev_engine, prev_model)
+                return False, str(exc)
             except Exception:
                 logger.exception("Failed to recreate recorder with new config")
-                # Rollback
-                self._engine_name = prev_engine
-                self._model_name = prev_model
-                self._stats.engine_name = prev_engine
-                self._stats.model_name = prev_model
+                self._roll_back_config(prev_engine, prev_model)
                 return False, f"Failed to reconfigure to {engine_name}/{model_name}"
+
+    def _roll_back_config(self, prev_engine: str, prev_model: str) -> None:
+        """Put the config back when a recorder could not be built with the new one."""
+        self._engine_name = prev_engine
+        self._model_name = prev_model
+        self._stats.engine_name = prev_engine
+        self._stats.model_name = prev_model
 
     def stop(self) -> None:
         """Stop the STT engine."""

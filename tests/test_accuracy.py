@@ -312,3 +312,54 @@ class TestAccuracyReal:
         assert sr == 24000  # Pocket TTS sample rate
         assert len(data) > 0
         assert data.dtype in (np.int16, np.float32)  # Pocket TTS outputs float32
+
+
+class TestAccuracyWithoutTheSttExtra:
+    """The accuracy measurement is honest about a listener it could not build."""
+
+    @pytest.fixture
+    def a_family_which_spoke_nothing(self):
+        """A speech family present but not ready, so the run never reaches a speaking at all."""
+        instance = MagicMock()
+        instance.ready = False
+        instance.key = "pocket_tts/english"
+        instance.state = "failed"
+        instance.detail = "no weights here"
+        speech = MagicMock()
+        speech.bring_up.return_value = []
+        speech.instances = [instance]
+        speech.cache_of.return_value = MagicMock()
+        return speech
+
+    @pytest.fixture
+    def a_listener_that_was_never_built(self):
+        """A stand-in for an engine whose start warned and continued, as it does without the extra."""
+        engine = MagicMock()
+        # A start which warned and continued answers with its reason; an empty string would mean a listener
+        # came up, which is not this case.
+        engine.start_from_file.return_value = 'STT support requires the "stt" extra, which is not installed. Install it with: uv pip install "ziomek[stt]"'
+        return engine
+
+    def test_it_does_not_ask_a_missing_listener_to_switch_models(
+        self, tmp_path, a_family_which_spoke_nothing, a_listener_that_was_never_built, caplog
+    ):
+        """Asking six listener models of a listener which was never built is six failures to announce."""
+        caplog.set_level(logging.WARNING, logger="ziomek.tts.accuracy")
+
+        with (
+            patch("ziomek.tts.accuracy.build_speech", return_value=(a_family_which_spoke_nothing, [])),
+            patch("ziomek.stt.STTEngine", return_value=a_listener_that_was_never_built),
+        ):
+            from ziomek.tts.accuracy import main
+
+            main(
+                voices=["cosette"],
+                stt_models=["tiny", "base"],
+                categories=["simple"],
+                iterations=1,
+                output=str(tmp_path / "accuracy.csv"),
+                tts_models=["pocket_tts/english"],
+            )
+
+        a_listener_that_was_never_built.reconfigure.assert_not_called()
+        assert "ziomek[stt]" in " ".join(record.message for record in caplog.records)

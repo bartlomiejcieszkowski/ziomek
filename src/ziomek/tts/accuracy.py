@@ -514,10 +514,18 @@ def main(  # noqa: PLR0915 (complex function — benchmark runner)
         from ziomek.stt import STTEngine
 
         stt_engine = STTEngine()
-        stt_engine.start_from_file()
+        problem = stt_engine.start_from_file()
+        if problem:
+            # The start warned and continued, so the object exists while no listener was built behind it. Left
+            # alone, every speaking below would ask that absent listener to switch models and the run would
+            # announce the same missing package once per model named.
+            raise RuntimeError(problem)
     except Exception as e:
         logger.warning("STT engine failed to start: %s — running TTS-only mode", e)
         listener_failure = str(e)
+        # Dropped rather than kept: the loops below ask a listener to switch models whenever one is present,
+        # and an object which never built one is not a listener.
+        stt_engine = None
 
     all_results: list[dict[str, Any]] = []
     # A voice which refused to speak, in its own words, keyed by the family and voice it was asked of. A
