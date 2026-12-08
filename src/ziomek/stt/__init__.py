@@ -64,16 +64,17 @@ def stt_installed() -> bool:
 
 
 # The one wording of this refusal, so a caller reading it back says the same thing as the log line did.
-_STT_EXTRA_MISSING = (
+STT_EXTRA_MISSING = (
     'STT support requires the "stt" extra, which is not installed. Install it with: uv pip install "ziomek[stt]"'
 )
 
 
-class SttExtraMissingError(RuntimeError):
-    """The optional `stt` extra is absent, so no listener can be built at all.
+class SttUnavailableError(RuntimeError):
+    """No listener can be built here, for a reason the whole machine shares.
 
     Raised rather than allowed to surface as `NameError: name 'RealtimeSTT' is not defined`, which is what a
-    machine without the extra got: a stack trace, once for each listener model a run asked for.
+    machine without the extra got: a stack trace, once for each listener model a run asked for. The message is
+    the reason, in words a caller can print.
     """
 
 
@@ -355,8 +356,8 @@ class STTEngine:
         try:
             import RealtimeSTT  # noqa: F401
         except ImportError:
-            self._start_failure = _STT_EXTRA_MISSING
-            logger.error(_STT_EXTRA_MISSING)
+            self._start_failure = STT_EXTRA_MISSING
+            logger.error(STT_EXTRA_MISSING)
             return self._start_failure
 
         shutdown_patch.apply_patch()
@@ -423,7 +424,7 @@ class STTEngine:
         try:
             import RealtimeSTT
         except ImportError as exc:
-            raise SttExtraMissingError(_STT_EXTRA_MISSING) from exc
+            raise SttUnavailableError(STT_EXTRA_MISSING) from exc
         return RealtimeSTT.AudioToTextRecorder(
             transcription_engine=self._engine_name,
             model=self._model_name,
@@ -501,7 +502,7 @@ class STTEngine:
                     model_name,
                 )
                 return True, f"Reconfigured to {engine_name}/{model_name}"
-            except SttExtraMissingError as exc:
+            except SttUnavailableError as exc:
                 # A missing optional package is one sentence about this machine, not a stack trace worth a
                 # copy for every listener model the run went on to ask for.
                 logger.error("%s", exc)

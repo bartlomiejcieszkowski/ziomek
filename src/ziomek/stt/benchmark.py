@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np  # type: ignore[import-untyped]
 import scipy.io.wavfile as wavfile  # type: ignore[import-untyped]
 
-from ziomek.stt import STTEngine, STTResult, STTState
+from ziomek.stt import STT_EXTRA_MISSING, STTEngine, STTResult, STTState, SttUnavailableError, stt_installed
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +138,11 @@ def _run_single(
     wavfile.write(str(wav_path), sample_rate, audio_np)
 
     # Transcribe (file mode: no microphone, no recording lifecycle)
-    engine.start_from_file()
+    problem = engine.start_from_file()
+    if problem:
+        # The start warned and continued, and answers with why. Asking the recorder after that is a stack trace
+        # which says the same thing worse, which is what this machine used to print per attempt.
+        raise SttUnavailableError(problem)
 
     # Feed audio to STT engine
     audio_bytes = wav_path.read_bytes()
@@ -196,7 +200,15 @@ def run_benchmark(
 
     logging.basicConfig(level=getattr(logging, log_level.upper(), logging.WARNING))
 
+    if not stt_installed():
+        # Every cell of this grid needs a listener, and this machine cannot build one, so the grid is asked one
+        # question and gets one answer.
+        logger.error(STT_EXTRA_MISSING)
+        return []
+
     results: list[BenchmarkResult] = []
+    # A refusal this machine shares needs saying once, not once per attempt at speaking into it.
+    stated: set[str] = set()
     total = len(engines) * len(models) * len(voices) * len(categories) * iterations
     count = 0
 
@@ -231,6 +243,10 @@ def run_benchmark(
                             result = _run_single(engine, text, wav_path, voice=voice)
                             result.category = cat_name
                             results.append(result)
+                        except SttUnavailableError as exc:
+                            if str(exc) not in stated:
+                                stated.add(str(exc))
+                                logger.error("%s", exc)
                         except Exception:
                             logger.exception(
                                 "Failed to benchmark engine=%s model=%s category=%s",

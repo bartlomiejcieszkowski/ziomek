@@ -99,6 +99,7 @@ class TestBenchmarkMock:
             mock_inst = MagicMock()
             mock_inst._engine_name = "faster_whisper"
             mock_inst._model_name = "tiny"
+            mock_inst.start_from_file.return_value = ""  # a start which came up answers with nothing
             mock_inst.transcribe_chunk.return_value = STTResult(
                 text="Hello, how are you today?",
                 is_final=True,
@@ -140,6 +141,7 @@ class TestBenchmarkMock:
             mock_inst = MagicMock()
             mock_inst._engine_name = "faster_whisper"
             mock_inst._model_name = "tiny"
+            mock_inst.start_from_file.return_value = ""  # a start which came up answers with nothing
             mock_inst.transcribe_chunk.return_value = STTResult(
                 text="Hello, how are you today?",
                 is_final=True,
@@ -174,6 +176,7 @@ class TestBenchmarkMock:
             mock_inst = MagicMock()
             mock_inst._engine_name = "faster_whisper"
             mock_inst._model_name = "tiny"
+            mock_inst.start_from_file.return_value = ""  # a start which came up answers with nothing
             mock_inst.transcribe_chunk.return_value = STTResult(
                 text="Hello, how are you today?",
                 is_final=True,
@@ -200,6 +203,7 @@ class TestBenchmarkMock:
             mock_inst = MagicMock()
             mock_inst._engine_name = "faster_whisper"
             mock_inst._model_name = "tiny"
+            mock_inst.start_from_file.return_value = ""  # a start which came up answers with nothing
             mock_inst.transcribe_chunk.return_value = STTResult(
                 text="Hello, how are you today?",
                 is_final=True,
@@ -338,3 +342,91 @@ class TestBenchmarkReal:
         assert sr == 24000  # Pocket TTS sample rate
         assert len(data) > 0
         assert data.dtype in (np.int16, np.float32)
+
+
+class TestRunBenchmarkWhenNothingCanBeHeard:
+    """A machine without the optional listener is refused in words, once, not in tracebacks."""
+
+    def test_it_is_refused_before_any_attempt_is_made(self, monkeypatch, caplog, tmp_path):
+        """A grid of listener models asked of a machine which cannot hear has only ever one answer."""
+        from ziomek.stt import benchmark
+
+        caplog.set_level(logging.ERROR, logger="ziomek.stt.benchmark")
+        monkeypatch.setattr(benchmark, "stt_installed", lambda: False)
+
+        with patch("ziomek.stt.benchmark.STTEngine") as MockEngine:
+            results = run_benchmark(
+                engines=["faster_whisper"],
+                models=["tiny", "base"],
+                categories=[("simple", "one two three")],
+                iterations=1,
+                output_dir=str(tmp_path),
+                log_level="WARNING",
+            )
+
+        assert results == []
+        MockEngine.assert_not_called()
+        assert "ziomek[stt]" in " ".join(record.message for record in caplog.records)
+
+    def test_a_listener_which_never_came_up_is_stated_once_however_many_attempts_were_made(
+        self, monkeypatch, caplog, tmp_path
+    ):
+        """Every attempt answers with the same sentence, so a run states it once and carries no stack trace."""
+        from ziomek.stt import STT_EXTRA_MISSING, SttUnavailableError, benchmark
+
+        caplog.set_level(logging.ERROR, logger="ziomek.stt.benchmark")
+        reason = STT_EXTRA_MISSING
+
+        def a_speaking_which_never_got_a_listener(*args, **kwargs):
+            raise SttUnavailableError(reason)
+
+        monkeypatch.setattr(benchmark, "_run_single", a_speaking_which_never_got_a_listener)
+
+        with patch("ziomek.stt.benchmark.STTEngine") as MockEngine:
+            results = run_benchmark(
+                engines=["faster_whisper"],
+                models=["tiny", "base"],
+                categories=SAMPLE_TEXTS[:2],
+                iterations=1,
+                output_dir=str(tmp_path),
+                log_level="WARNING",
+            )
+
+        assert results == []
+        messages = " ".join(record.message for record in caplog.records)
+        assert messages.count("ziomek[stt]") == 1, f"the same refusal was stated over the grid: {messages!r}"
+        assert [record.message for record in caplog.records if record.exc_info] == []
+
+    def test_the_reason_a_listener_refused_is_read_from_the_start(self, caplog, tmp_path):
+        """A start which warns and continues answers with its reason, which saves a stack trace saying the same."""
+        from ziomek.stt import STT_EXTRA_MISSING
+
+        caplog.set_level(logging.ERROR, logger="ziomek.stt.benchmark")
+        engine = MagicMock()
+        engine._engine_name = "faster_whisper"
+        engine._model_name = "tiny"
+        engine.start_from_file.return_value = STT_EXTRA_MISSING
+
+        spoken = MagicMock()
+        spoken.detach.return_value.cpu.return_value.numpy.return_value = np.zeros(480, dtype=np.int16)
+        model = MagicMock()
+        model.speak.return_value = spoken
+
+        with (
+            patch("ziomek.stt.benchmark.STTEngine", return_value=engine),
+            patch("ziomek.tts.engines.pocket_tts.PocketTTSInstance", return_value=model),
+            patch("ziomek.tts.voice.VoiceStateCache"),
+        ):
+            results = run_benchmark(
+                engines=["faster_whisper"],
+                models=["tiny"],
+                categories=[("simple", "one two three")],
+                iterations=1,
+                output_dir=str(tmp_path),
+                log_level="WARNING",
+            )
+
+        engine.transcribe_chunk.assert_not_called()
+        assert results == []
+        assert [record.message for record in caplog.records if record.exc_info] == []
+        assert "ziomek[stt]" in " ".join(record.message for record in caplog.records)
